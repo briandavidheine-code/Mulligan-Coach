@@ -357,5 +357,49 @@ class TestMulliganCoach(unittest.TestCase):
         # Verify recommendation is not KEEP High
         self.assertNotEqual((result_inactive["recommendation"], result_inactive["confidence"]), ("KEEP", "High"))
 
+    def test_color_aware_mana_access(self):
+        """Verifies color-aware card access calculations under different land configurations."""
+        from skills.evaluate_hand import build_hand_math_report
+        deck = parse_decklist(self.sample_deck_path)
+        
+        # 1. Mountain, Mountain, Llanowar Elves
+        # Llanowar Elves needs green, but we only have Mountains (no green sources).
+        hand1 = ["Mountain", "Mountain", "Llanowar Elves", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon", "Shock"]
+        report1 = build_hand_math_report(deck, hand1)
+        elves1 = next(c for c in report1["color_aware_chances"] if c["name"] == "Llanowar Elves")
+        self.assertEqual(elves1["chance_required_color_by_curve_turn_on_play"], 0.0)
+        self.assertAlmostEqual(elves1["chance_required_color_by_curve_turn_on_draw"], 27.3, delta=0.5)
+        self.assertEqual(elves1["chance_color_and_land_access_by_curve_turn_on_play"], 0.0)
+        self.assertAlmostEqual(elves1["chance_color_and_land_access_by_curve_turn_on_draw"], 27.3, delta=0.5)
+        
+        # 2. Forest, Mountain, Llanowar Elves
+        # Llanowar Elves is active since we have a Forest.
+        hand2 = ["Forest", "Mountain", "Llanowar Elves", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon", "Shock"]
+        report2 = build_hand_math_report(deck, hand2)
+        elves2 = next(c for c in report2["color_aware_chances"] if c["name"] == "Llanowar Elves")
+        self.assertEqual(elves2["chance_required_color_by_curve_turn_on_play"], 100.0)
+        self.assertEqual(elves2["chance_required_color_by_curve_turn_on_draw"], 100.0)
+        self.assertEqual(elves2["chance_color_and_land_access_by_curve_turn_on_play"], 100.0)
+        self.assertEqual(elves2["chance_color_and_land_access_by_curve_turn_on_draw"], 100.0)
+        
+        # 3. Shock with Mountain in hand
+        # Shock needs Red, which is already available.
+        shock2 = next(c for c in report2["color_aware_chances"] if c["name"] == "Shock")
+        self.assertEqual(shock2["chance_required_color_by_curve_turn_on_play"], 100.0)
+        self.assertEqual(shock2["chance_required_color_by_curve_turn_on_draw"], 100.0)
+        self.assertEqual(shock2["chance_color_and_land_access_by_curve_turn_on_play"], 100.0)
+        self.assertEqual(shock2["chance_color_and_land_access_by_curve_turn_on_draw"], 100.0)
+        
+        # 4. Centaur Courser with no Forest
+        # Needs Green (missing) and 3 lands. Land access by Turn 3 is high, but Green access is lower.
+        # Combined should be the lower (Green access).
+        hand4 = ["Mountain", "Mountain", "Llanowar Elves", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon", "Shock"]
+        report4 = build_hand_math_report(deck, hand4)
+        courser4 = next(c for c in report4["color_aware_chances"] if c["name"] == "Centaur Courser")
+        
+        self.assertAlmostEqual(courser4["chance_enough_lands_by_curve_turn_on_play"], 71.0, delta=0.5)
+        self.assertAlmostEqual(courser4["chance_required_color_by_curve_turn_on_play"], 47.7, delta=0.5)
+        self.assertAlmostEqual(courser4["chance_color_and_land_access_by_curve_turn_on_play"], 47.7, delta=0.5)
+
 if __name__ == "__main__":
     unittest.main()

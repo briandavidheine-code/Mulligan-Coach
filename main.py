@@ -239,6 +239,14 @@ def main():
             status = "(Already castable)" if spell["already_castable"] else f"(Requires {spell['needed_lands']} more land{'s' if spell['needed_lands'] > 1 else ''})"
             print(f"- {spell['name']} (MV {spell['mana_value']}): Play {spell['chance_on_play']}% | Draw {spell['chance_on_draw']}% {status}")
             
+        print("\nColor-Aware Card Access by Curve Turn:")
+        for spell in report["color_aware_chances"]:
+            color_suffix = f" (color: {spell['required_color']})" if spell['required_color'] else ""
+            print(f"- {spell['name']} (MV {spell['mana_value']}){color_suffix}:")
+            print(f"  * Land Access: Play {spell['chance_enough_lands_by_curve_turn_on_play']}% | Draw {spell['chance_enough_lands_by_curve_turn_on_draw']}%")
+            print(f"  * Color Access: Play {spell['chance_required_color_by_curve_turn_on_play']}% | Draw {spell['chance_required_color_by_curve_turn_on_draw']}%")
+            print(f"  * Combined (bottleneck estimate): Play {spell['chance_color_and_land_access_by_curve_turn_on_play']}% | Draw {spell['chance_color_and_land_access_by_curve_turn_on_draw']}%")
+            
         if report["mana_modifiers"]:
             print("\nMana Modifiers in Hand:")
             for mod in report["mana_modifiers"]:
