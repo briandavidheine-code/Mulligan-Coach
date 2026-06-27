@@ -143,26 +143,35 @@ def build_hand_features(hand: list) -> dict:
     has_card_draw = False
     has_treasure_or_fixing = False
 
+    castable_names = [s["name"] for s in castable_spells]
     for card in all_cards:
         is_support = False
-        if card.get("produces_mana"):
-            has_mana_acceleration = True
-            is_support = True
-        if card.get("finds_land"):
-            has_land_access = True
-            is_support = True
-        if card.get("draws_cards"):
-            has_card_draw = True
-            is_support = True
-        if card.get("filters_cards"):
-            has_card_selection = True
-            is_support = True
-        if card.get("creates_treasure"):
-            has_treasure_or_fixing = True
-            is_support = True
+        # Lands are always active. Spells must be in castable_spells to be considered active.
+        is_active = False
+        if card.get("is_land"):
+            is_active = True
+        else:
+            is_active = card.get("name") in castable_names
             
-        if is_support:
-            curve_support_count += 1
+        if is_active:
+            if card.get("produces_mana"):
+                has_mana_acceleration = True
+                is_support = True
+            if card.get("finds_land"):
+                has_land_access = True
+                is_support = True
+            if card.get("draws_cards"):
+                has_card_draw = True
+                is_support = True
+            if card.get("filters_cards"):
+                has_card_selection = True
+                is_support = True
+            if card.get("creates_treasure"):
+                has_treasure_or_fixing = True
+                is_support = True
+                
+            if is_support:
+                curve_support_count += 1
 
     # Castable cards that produce mana
     castable_mana_producers = [c for c in castable_spells if c.get("produces_mana")]
@@ -414,6 +423,11 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
             confidence = "High"
             reasons.append("All spells in hand are castable with current mana colors.")
             
+    # If the hand has a major color issue and most spells are uncastable (but we have at least one play)
+    if len(missing_color_spells) > 0 and len(uncastable_spells) > len(castable_spells) and len(castable_spells) > 0 and num_lands in [2, 3, 4]:
+        recommendation = "CLOSE"
+        confidence = "Medium"
+            
     # Add mana acceleration reason if we have castable mana producers in hand
     castable_mana_producers = [c["name"] for c in castable_spells if c.get("produces_mana")]
     if castable_mana_producers:
@@ -543,10 +557,14 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
         meta["name"] = name
         hand_meta.append(meta)
         
-    mana_creatures = [c for c in hand_meta if c["produces_mana"]]
-    draw_spells = [c for c in hand_meta if c["draws_cards"] > 0]
-    search_spells = [c for c in hand_meta if c["finds_land"]]
-    filter_spells = [c for c in hand_meta if c["filters_cards"] > 0]
+    features = build_hand_features(hand)
+    castable_names = [s["name"] for s in features["castable_spells"]]
+    
+    # Filter modifiers to ensure color requirements are met
+    mana_creatures = [c for c in hand_meta if c["produces_mana"] and c["name"] in castable_names]
+    draw_spells = [c for c in hand_meta if c["draws_cards"] > 0 and c["name"] not in features["missing_color_spells"]]
+    search_spells = [c for c in hand_meta if c["finds_land"] and c["name"] not in features["missing_color_spells"]]
+    filter_spells = [c for c in hand_meta if c["filters_cards"] > 0 and c["name"] not in features["missing_color_spells"]]
     
     # 2. Layered adjustments calculation for Turns 3, 4, 5
     layered_chances = {}
@@ -674,8 +692,6 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
         
     # 3. Spell castability chances on curve
     spell_castability_chances = []
-    features = build_hand_features(hand)
-    castable_names = [s["name"] for s in features["castable_spells"]]
     
     for spell in spells:
         name = spell["name"]
@@ -717,6 +733,18 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
             if c["filters_cards"] > 0: categories.append("Card selection")
             if c["creates_treasure"]: categories.append("Treasure/fixing")
             
+            # Determine active / inactive status
+            if c["is_land"]:
+                status = "active"
+            else:
+                if c["name"] in castable_names:
+                    status = "active"
+                elif c["name"] in features["missing_color_spells"]:
+                    status = "inactive: missing required color"
+                else:
+                    status = "inactive"
+            categories.append(status)
+            
             mana_modifiers.append({
                 "name": c["name"],
                 "categories": categories
@@ -744,6 +772,20 @@ def build_coaching_summary(features: dict, recommendation: str, hand_score: int)
     has_mana_accel = features["has_mana_acceleration"]
     castable_spells = features["castable_spells"]
     expensive_spells = features["expensive_spells"]
+    
+    # Check for color risk first to prioritize it
+    missing_color_spells = features.get("missing_color_spells", [])
+    uncastable_spells = features.get("uncastable_spells", [])
+    if len(missing_color_spells) > 0 and len(uncastable_spells) > len(castable_spells):
+        messages.append("This hand is highly risky due to missing colors; most of your spells cannot be cast.")
+    
+    # Check for stranded Llanowar Elves
+    all_spells = features.get("castable_spells", []) + features.get("uncastable_spells", [])
+    has_elves_in_hand = any(s["name"] == "Llanowar Elves" for s in all_spells)
+    is_elves_castable = any(s["name"] == "Llanowar Elves" for s in features.get("castable_spells", []))
+    if has_elves_in_hand and not is_elves_castable:
+        if "G" not in features.get("colors_produced", set()):
+            messages.append("Llanowar Elves would normally improve this hand, but it is currently stranded without a green source.")
     
     # Check for specific cards by name in castable spells
     has_elves = any(s["name"] == "Llanowar Elves" for s in castable_spells)
@@ -782,10 +824,16 @@ def build_coaching_summary(features: dict, recommendation: str, hand_score: int)
         
     # 6. General 2 land hands without acceleration
     elif num_lands == 2:
-        messages.append("This 2-land hand is more keepable because Llanowar Elves acts as a bridge to 3 mana." if has_mana_accel else
-                        "This 2-land hand requires you to draw your third land on time to function. Look to play your 2-drop to buy time.")
         if has_mana_accel:
+            messages.append("This 2-land hand is more keepable because Llanowar Elves acts as a bridge to 3 mana.")
             messages.append("The hand depends heavily on Llanowar Elves surviving; if it dies, the hand becomes much slower.")
+        else:
+            has_2_drop = any(s["mana_value"] == 2 for s in castable_spells)
+            base_msg = "This 2-land hand requires you to draw your third land on time to function."
+            if has_2_drop:
+                messages.append(f"{base_msg} Look to play your 2-drop to buy time.")
+            else:
+                messages.append(f"{base_msg} Your only immediate play is cheap interaction, so the hand still needs help.")
             
     # 7. Standard 3 or 4 land hands
     else:
