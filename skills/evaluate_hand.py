@@ -505,8 +505,10 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
     """
     Generates a detailed mathematical report of the hand relative to the deck.
     Calculates hypergeometric probabilities for land drops and castability on curve.
+    Additionally calculates layered adjustments (creatures, draw, search/cycling, selection).
     """
     from skills.probability import hypergeometric_cumulative
+    import math
     
     lands, spells = build_card_info(hand)
     hand_lands = len(lands)
@@ -516,7 +518,7 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
     deck_lands_remaining = deck_lands - hand_lands
     remaining_deck_size = len(deck) - len(hand) # e.g. 33
     
-    # 1. Land drop chances for Turns 3, 4, 5
+    # 1. Land drop chances for Turns 3, 4, 5 (Layer 0)
     land_drop_chances = {}
     for target in [3, 4, 5]:
         needed = target - hand_lands
@@ -534,7 +536,143 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
             "draw": round(draw_chance * 100, 1)
         }
         
-    # 2. Spell castability chances on curve
+    # Gather metadata of cards in hand, appending name for reference
+    hand_meta = []
+    for name in hand:
+        meta = get_card_metadata(name).copy()
+        meta["name"] = name
+        hand_meta.append(meta)
+        
+    mana_creatures = [c for c in hand_meta if c["produces_mana"]]
+    draw_spells = [c for c in hand_meta if c["draws_cards"] > 0]
+    search_spells = [c for c in hand_meta if c["finds_land"]]
+    filter_spells = [c for c in hand_meta if c["filters_cards"] > 0]
+    
+    # 2. Layered adjustments calculation for Turns 3, 4, 5
+    layered_chances = {}
+    for target in [3, 4, 5]:
+        needed = target - hand_lands
+        layered_chances[target] = {
+            "natural": land_drop_chances[target],
+            "creatures": None,
+            "draw": None,
+            "search": None,
+            "filtering": None
+        }
+        
+        # Layer 1: Mana Creatures
+        # Mana creatures castable by target - 1
+        active_creatures = [c for c in mana_creatures if c["mana_value"] <= target - 1]
+        if active_creatures:
+            c_count = len(active_creatures)
+            needed_with_c = max(0, needed - c_count)
+            if needed_with_c <= 0:
+                l1_play = 1.0
+                l1_draw = 1.0
+            else:
+                l1_play = hypergeometric_cumulative(needed_with_c, target - 1, deck_lands_remaining, remaining_deck_size)
+                l1_draw = hypergeometric_cumulative(needed_with_c, target, deck_lands_remaining, remaining_deck_size)
+            layered_chances[target]["creatures"] = {
+                "play": round(l1_play * 100, 1),
+                "draw": round(l1_draw * 100, 1),
+                "card_name": active_creatures[0]["name"]
+            }
+            
+        # Layer 2: Draw Spells
+        # Draw spells castable by target - 1
+        active_draws = [c for c in draw_spells if c["mana_value"] <= target - 1]
+        if active_draws:
+            best_draw = max(active_draws, key=lambda c: c["draws_cards"])
+            M = best_draw["mana_value"]
+            D = best_draw["draws_cards"]
+            
+            # Play: P_cast is based on target - 2 draws
+            draws_cast_play = target - 2
+            p_cast_play = hypergeometric_cumulative(M - hand_lands, draws_cast_play, deck_lands_remaining, remaining_deck_size) if M > hand_lands else 1.0
+            p_with_draw_play = hypergeometric_cumulative(needed, (target - 1) + D - 1, deck_lands_remaining, remaining_deck_size)
+            p_natural_play = land_drop_chances[target]["play"] / 100.0
+            l2_play = p_cast_play * p_with_draw_play + (1.0 - p_cast_play) * p_natural_play
+            
+            # Draw: P_cast is based on target - 1 draws
+            draws_cast_draw = target - 1
+            p_cast_draw = hypergeometric_cumulative(M - hand_lands, draws_cast_draw, deck_lands_remaining, remaining_deck_size) if M > hand_lands else 1.0
+            p_with_draw_draw = hypergeometric_cumulative(needed, target + D - 1, deck_lands_remaining, remaining_deck_size)
+            p_natural_draw = land_drop_chances[target]["draw"] / 100.0
+            l2_draw = p_cast_draw * p_with_draw_draw + (1.0 - p_cast_draw) * p_natural_draw
+            
+            layered_chances[target]["draw"] = {
+                "play": round(l2_play * 100, 1),
+                "draw": round(l2_draw * 100, 1),
+                "card_name": best_draw["name"]
+            }
+            
+        # Layer 3: Land Search / Cycling
+        active_searches = []
+        for c in search_spells:
+            cost = c["landcycling_cost"] if c["landcycling_cost"] > 0 else c["mana_value"]
+            if cost <= target - 1:
+                active_searches.append((cost, c))
+        if active_searches:
+            best_cost, best_search = min(active_searches, key=lambda x: x[0])
+            C = best_cost
+            
+            # Play
+            draws_cycle_play = target - 2
+            p_cycle_play = hypergeometric_cumulative(C - hand_lands, draws_cycle_play, deck_lands_remaining, remaining_deck_size) if C > hand_lands else 1.0
+            p_with_cycle_play = hypergeometric_cumulative(needed - 1, target - 1, deck_lands_remaining, remaining_deck_size)
+            p_natural_play = land_drop_chances[target]["play"] / 100.0
+            l3_play = p_cycle_play * p_with_cycle_play + (1.0 - p_cycle_play) * p_natural_play
+            
+            # Draw
+            draws_cycle_draw = target - 1
+            p_cycle_draw = hypergeometric_cumulative(C - hand_lands, draws_cycle_draw, deck_lands_remaining, remaining_deck_size) if C > hand_lands else 1.0
+            p_with_cycle_draw = hypergeometric_cumulative(needed - 1, target, deck_lands_remaining, remaining_deck_size)
+            p_natural_draw = land_drop_chances[target]["draw"] / 100.0
+            l3_draw = p_cycle_draw * p_with_cycle_draw + (1.0 - p_cycle_draw) * p_natural_draw
+            
+            layered_chances[target]["search"] = {
+                "play": round(l3_play * 100, 1),
+                "draw": round(l3_draw * 100, 1),
+                "card_name": best_search["name"]
+            }
+            
+        # Layer 4: Filtering / Card Selection
+        active_filters = [c for c in filter_spells if c["mana_value"] <= target - 1]
+        if active_filters:
+            best_filter = max(active_filters, key=lambda c: c["filters_cards"])
+            M = best_filter["mana_value"]
+            S = best_filter["filters_cards"]
+            extra_draws = S * 0.4
+            
+            def interpolate_hypergeometric(needed_cards, float_draws):
+                n_floor = int(math.floor(float_draws))
+                n_ceil = int(math.ceil(float_draws))
+                frac = float_draws - n_floor
+                p_floor = hypergeometric_cumulative(needed_cards, n_floor, deck_lands_remaining, remaining_deck_size)
+                p_ceil = hypergeometric_cumulative(needed_cards, n_ceil, deck_lands_remaining, remaining_deck_size)
+                return (1.0 - frac) * p_floor + frac * p_ceil
+                
+            # Play
+            draws_cast_play = target - 2
+            p_cast_play = hypergeometric_cumulative(M - hand_lands, draws_cast_play, deck_lands_remaining, remaining_deck_size) if M > hand_lands else 1.0
+            p_with_filter_play = interpolate_hypergeometric(needed, (target - 1) + extra_draws)
+            p_natural_play = land_drop_chances[target]["play"] / 100.0
+            l4_play = p_cast_play * p_with_filter_play + (1.0 - p_cast_play) * p_natural_play
+            
+            # Draw
+            draws_cast_draw = target - 1
+            p_cast_draw = hypergeometric_cumulative(M - hand_lands, draws_cast_draw, deck_lands_remaining, remaining_deck_size) if M > hand_lands else 1.0
+            p_with_filter_draw = interpolate_hypergeometric(needed, target + extra_draws)
+            p_natural_draw = land_drop_chances[target]["draw"] / 100.0
+            l4_draw = p_cast_draw * p_with_filter_draw + (1.0 - p_cast_draw) * p_natural_draw
+            
+            layered_chances[target]["filtering"] = {
+                "play": round(l4_play * 100, 1),
+                "draw": round(l4_draw * 100, 1),
+                "card_name": best_filter["name"]
+            }
+        
+    # 3. Spell castability chances on curve
     spell_castability_chances = []
     features = build_hand_features(hand)
     castable_names = [s["name"] for s in features["castable_spells"]]
@@ -561,25 +699,23 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
             "needed_lands": max(0, needed)
         })
         
-    # 3. Mana modifiers in hand
+    # 4. Mana modifiers in hand
     mana_modifiers = []
-    for c in lands + spells:
-        # Check if the card has any mana-smoothing / support capabilities
+    for c in hand_meta:
         is_mod = (
-            c.get("produces_mana") or
-            c.get("finds_land") or
-            c.get("draws_cards") or
-            c.get("filters_cards") or
-            c.get("creates_treasure")
+            c["produces_mana"] or
+            c["finds_land"] or
+            c["draws_cards"] > 0 or
+            c["filters_cards"] > 0 or
+            c["creates_treasure"]
         )
         if is_mod:
-            # Determine category string
             categories = []
-            if c.get("produces_mana"): categories.append("Mana Creature")
-            if c.get("finds_land"): categories.append("Land search")
-            if c.get("draws_cards"): categories.append("Card draw")
-            if c.get("filters_cards"): categories.append("Card selection")
-            if c.get("creates_treasure"): categories.append("Treasure/fixing")
+            if c["produces_mana"]: categories.append("Mana Creature")
+            if c["finds_land"]: categories.append("Land search" if c["landcycling_cost"] == 0 else "Landcycling")
+            if c["draws_cards"] > 0: categories.append("Card draw")
+            if c["filters_cards"] > 0: categories.append("Card selection")
+            if c["creates_treasure"]: categories.append("Treasure/fixing")
             
             mana_modifiers.append({
                 "name": c["name"],
@@ -594,7 +730,8 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
         "spell_castability_chances": spell_castability_chances,
         "castable_spells": castable_names,
         "future_mana_spells": features["future_mana_spells"],
-        "mana_modifiers": mana_modifiers
+        "mana_modifiers": mana_modifiers,
+        "layered_chances": layered_chances
     }
 
 def build_coaching_summary(features: dict, recommendation: str, hand_score: int) -> list:

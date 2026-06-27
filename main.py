@@ -192,10 +192,46 @@ def main():
         print(f"Lands in hand: {report['hand_lands']}")
         print(f"Lands remaining in deck: {report['deck_lands_remaining']} (out of {report['remaining_deck_size']} cards)")
         
-        print("\nLand Drop Probabilities:")
+        print("\nLand Drop Probabilities (Natural Draws):")
         for target, chances in sorted(report["land_drop_chances"].items()):
             suffix = "rd" if target == 3 else "th"
             print(f"- Hit {target}{suffix} land by Turn {target}: Play {chances['play']}% | Draw {chances['draw']}%")
+            
+        # Print layered adjustments if there are any modifiers in hand
+        has_layers = False
+        layered = report.get("layered_chances", {})
+        for target in [3, 4, 5]:
+            t_chances = layered.get(target, {})
+            if (t_chances.get("creatures") or t_chances.get("draw") or 
+                t_chances.get("search") or t_chances.get("filtering")):
+                has_layers = True
+                break
+                
+        if has_layers:
+            print("\nLayered Mana Access (Adjusted Probabilities):")
+            for target in [3, 4, 5]:
+                t_chances = layered.get(target, {})
+                if (t_chances.get("creatures") or t_chances.get("draw") or 
+                    t_chances.get("search") or t_chances.get("filtering")):
+                    suffix = "rd" if target == 3 else "th"
+                    print(f"* Turn {target} Land Drop:")
+                    print(f"  - Layer 0 (Natural draws): Play {t_chances['natural']['play']}% | Draw {t_chances['natural']['draw']}%")
+                    
+                    if t_chances.get("creatures"):
+                        c = t_chances["creatures"]
+                        print(f"  - Layer 1 (With {c['card_name']}): Play {c['play']}% | Draw {c['draw']}%")
+                        
+                    if t_chances.get("draw"):
+                        d = t_chances["draw"]
+                        print(f"  - Layer 2 (With {d['card_name']}): Play {d['play']}% | Draw {d['draw']}%")
+                        
+                    if t_chances.get("search"):
+                        s = t_chances["search"]
+                        print(f"  - Layer 3 (With {s['card_name']}): Play {s['play']}% | Draw {s['draw']}%")
+                        
+                    if t_chances.get("filtering"):
+                        f_mod = t_chances["filtering"]
+                        print(f"  - Layer 4 (With {f_mod['card_name']}): Play {f_mod['play']}% | Draw {f_mod['draw']}%")
             
         print("\nLand-Only Mana Access by Curve Turn:")
         print("These probabilities only consider natural land draws. Mana modifiers like Llanowar Elves are listed separately and are not fully included yet.")

@@ -263,5 +263,49 @@ class TestMulliganCoach(unittest.TestCase):
         result = evaluate_opening_hand(hand, deck)
         self.assertIsNotNone(result.get("hand_math_report"))
 
+    def test_layered_mana_access_probabilities(self):
+        """Verifies that all 4 layers (creatures, draw, search/cycling, filtering) calculate adjustments correctly."""
+        from skills.evaluate_hand import build_hand_math_report
+        deck = parse_decklist(self.sample_deck_path)
+        
+        # 1. Layer 1: Mana Creatures
+        hand_c = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        report_c = build_hand_math_report(deck, hand_c)
+        # Llanowar Elves is MV 1, so it is castable before turn 3, providing creature layer for Turn 3
+        self.assertIsNotNone(report_c["layered_chances"][3]["creatures"])
+        self.assertEqual(report_c["layered_chances"][3]["creatures"]["card_name"], "Llanowar Elves")
+        # Having active Llanowar Elves on Turn 3 means we only need 2 total lands to get 3 mana access (1 Forest + 1 Mountain = 2 lands in hand).
+        # So the probability of 3+ mana access should be 100% (since we already have 2 lands + active Elf)
+        self.assertEqual(report_c["layered_chances"][3]["creatures"]["play"], 100.0)
+        
+        # 2. Layer 2: Draw Spells
+        hand_d = ["Forest", "Mountain", "Divination", "Goblin Piker", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        report_d = build_hand_math_report(deck, hand_d)
+        # Divination is MV 3, so it is castable before Turn 4.
+        self.assertIsNotNone(report_d["layered_chances"][4]["draw"])
+        self.assertEqual(report_d["layered_chances"][4]["draw"]["card_name"], "Divination")
+        # Having a draw spell should net improve Turn 4 land drop probability over natural draws
+        p_natural = report_d["layered_chances"][4]["natural"]["play"]
+        p_draw = report_d["layered_chances"][4]["draw"]["play"]
+        self.assertTrue(p_draw > p_natural)
+        
+        # 3. Layer 3: Landcycling
+        hand_s = ["Forest", "Mountain", "Landcycler Spell", "Goblin Piker", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        report_s = build_hand_math_report(deck, hand_s)
+        # Landcycler Spell has landcycling 2, so it is cyclable before Turn 3.
+        self.assertIsNotNone(report_s["layered_chances"][3]["search"])
+        self.assertEqual(report_s["layered_chances"][3]["search"]["card_name"], "Landcycler Spell")
+        # Cycling a guaranteed land should net improve Turn 3 land drop probability over natural
+        self.assertTrue(report_s["layered_chances"][3]["search"]["play"] > report_s["layered_chances"][3]["natural"]["play"])
+        
+        # 4. Layer 4: Filtering
+        hand_f = ["Forest", "Mountain", "Scry Spell", "Goblin Piker", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        report_f = build_hand_math_report(deck, hand_f)
+        # Scry Spell is MV 1, filters 2, so it is castable before Turn 3.
+        self.assertIsNotNone(report_f["layered_chances"][3]["filtering"])
+        self.assertEqual(report_f["layered_chances"][3]["filtering"]["card_name"], "Scry Spell")
+        # Filtering should net improve Turn 3 land drop probability over natural
+        self.assertTrue(report_f["layered_chances"][3]["filtering"]["play"] > report_f["layered_chances"][3]["natural"]["play"])
+
 if __name__ == "__main__":
     unittest.main()

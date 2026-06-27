@@ -60,6 +60,42 @@ CARD_METADATA = {
         "colors": ["G"],
         "mana_value": 6,
         "card_type": "Creature"
+    },
+    "Divination": {
+        "is_land": False,
+        "colors": ["U"],
+        "mana_value": 3,
+        "card_type": "Sorcery",
+        "draws_cards": 2
+    },
+    "Elvish Visionary": {
+        "is_land": False,
+        "colors": ["G"],
+        "mana_value": 2,
+        "card_type": "Creature",
+        "draws_cards": 1
+    },
+    "Landcycler Spell": {
+        "is_land": False,
+        "colors": ["W"],
+        "mana_value": 6,
+        "card_type": "Creature",
+        "finds_land": True,
+        "landcycling_cost": 2
+    },
+    "Scry Spell": {
+        "is_land": False,
+        "colors": ["U"],
+        "mana_value": 1,
+        "card_type": "Instant",
+        "filters_cards": 2
+    },
+    "Land Search Spell": {
+        "is_land": False,
+        "colors": ["G"],
+        "mana_value": 2,
+        "card_type": "Sorcery",
+        "finds_land": True
     }
 }
 
@@ -99,8 +135,9 @@ def get_card_metadata(card_name: str) -> dict:
         "card_type": meta.get("card_type", "Unknown"),
         "produces_mana": meta.get("produces_mana", False),
         "finds_land": meta.get("finds_land", False),
-        "draws_cards": meta.get("draws_cards", False),
-        "filters_cards": meta.get("filters_cards", False),
+        "draws_cards": int(meta.get("draws_cards", 0)),
+        "filters_cards": int(meta.get("filters_cards", 0)),
+        "landcycling_cost": int(meta.get("landcycling_cost", 0)),
         "creates_treasure": meta.get("creates_treasure", False),
         "is_combat_trick": meta.get("is_combat_trick", False),
         "is_removal": meta.get("is_removal", False)
