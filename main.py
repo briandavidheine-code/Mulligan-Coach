@@ -247,6 +247,14 @@ def main():
             print(f"  * Color Access: Play {spell['chance_required_color_by_curve_turn_on_play']}% | Draw {spell['chance_required_color_by_curve_turn_on_draw']}%")
             print(f"  * Combined (bottleneck estimate): Play {spell['chance_color_and_land_access_by_curve_turn_on_play']}% | Draw {spell['chance_color_and_land_access_by_curve_turn_on_draw']}%")
             
+        print("\nCard Access Timeline: On Curve / +1 / +2:")
+        for card in report["card_access_timelines"]:
+            if card["on_curve_play"] < 100.0 or card["on_curve_draw"] < 100.0:
+                print(f"- {card['name']} (MV {card['mana_value']}):")
+                print(f"  * On Curve (Turn {card['mana_value']}): Play {card['on_curve_play']}% | Draw {card['on_curve_draw']}%")
+                print(f"  * +1 Turn (Turn {card['mana_value'] + 1}): Play {card['plus_1_play']}% | Draw {card['plus_1_draw']}%")
+                print(f"  * +2 Turns (Turn {card['mana_value'] + 2}): Play {card['plus_2_play']}% | Draw {card['plus_2_draw']}%")
+            
         if report["mana_modifiers"]:
             print("\nMana Modifiers in Hand:")
             for mod in report["mana_modifiers"]:

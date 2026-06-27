@@ -401,5 +401,37 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertAlmostEqual(courser4["chance_required_color_by_curve_turn_on_play"], 47.7, delta=0.5)
         self.assertAlmostEqual(courser4["chance_color_and_land_access_by_curve_turn_on_play"], 47.7, delta=0.5)
 
+    def test_card_access_timeline(self):
+        """Verifies card access timeline calculations (On Curve / +1 / +2)."""
+        from skills.evaluate_hand import build_hand_math_report
+        deck = parse_decklist(self.sample_deck_path)
+        
+        hand = ["Mountain", "Mountain", "Llanowar Elves", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon", "Shock"]
+        report = build_hand_math_report(deck, hand)
+        timelines = report["card_access_timelines"]
+        
+        # 1. Llanowar Elves shows 0.0% play / about 27.3% draw on Turn 1
+        elves = next(t for t in timelines if t["name"] == "Llanowar Elves")
+        self.assertEqual(elves["on_curve_play"], 0.0)
+        self.assertAlmostEqual(elves["on_curve_draw"], 27.3, delta=0.5)
+        
+        # 2. The same Llanowar Elves shows improved access by Turn 2 and Turn 3
+        self.assertAlmostEqual(elves["plus_1_play"], 27.3, delta=0.5)
+        self.assertAlmostEqual(elves["plus_1_draw"], 47.7, delta=0.5)
+        self.assertAlmostEqual(elves["plus_2_play"], 47.7, delta=0.5)
+        self.assertAlmostEqual(elves["plus_2_draw"], 62.9, delta=0.5)
+        
+        # 3. Shock with Mountain in hand is 100% on curve
+        shock = next(t for t in timelines if t["name"] == "Shock")
+        self.assertEqual(shock["on_curve_play"], 100.0)
+        self.assertEqual(shock["on_curve_draw"], 100.0)
+        
+        # 4. Volcanic Dragon (6-drop, correct color but insufficient lands) is included
+        dragon = next(t for t in timelines if t["name"] == "Volcanic Dragon")
+        self.assertAlmostEqual(dragon["on_curve_play"], 11.6, delta=0.5)
+        self.assertAlmostEqual(dragon["on_curve_draw"], 24.2, delta=0.5)
+        self.assertTrue(dragon["plus_1_play"] > dragon["on_curve_play"])
+        self.assertTrue(dragon["plus_2_play"] > dragon["plus_1_play"])
+
 if __name__ == "__main__":
     unittest.main()
