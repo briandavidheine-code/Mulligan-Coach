@@ -1,0 +1,267 @@
+import unittest
+import os
+from skills.parse_deck import parse_decklist, get_card_metadata
+from skills.evaluate_hand import evaluate_opening_hand
+
+class TestMulliganCoach(unittest.TestCase):
+    
+    def setUp(self):
+        # Create a temporary test deck list if needed, or use the existing one
+        self.sample_deck_path = "data/sample_deck.txt"
+        
+    def test_parse_decklist(self):
+        """Verifies that the deck parser correctly extracts card counts and names."""
+        deck = parse_decklist(self.sample_deck_path)
+        self.assertEqual(len(deck), 40)
+        self.assertEqual(deck.count("Forest"), 9)
+        self.assertEqual(deck.count("Mountain"), 8)
+        self.assertEqual(deck.count("Llanowar Elves"), 4)
+        self.assertEqual(deck.count("Colossal Dreadmaw"), 3)
+        
+    def test_card_metadata(self):
+        """Tests metadata lookups and normalization."""
+        forest_meta = get_card_metadata("forest") # lower case test
+        self.assertTrue(forest_meta["is_land"])
+        self.assertEqual(forest_meta["colors"], ["G"])
+        
+        elves_meta = get_card_metadata("Llanowar Elves")
+        self.assertFalse(elves_meta["is_land"])
+        self.assertEqual(elves_meta["mana_value"], 1)
+        self.assertEqual(elves_meta["colors"], ["G"])
+        
+        unknown_meta = get_card_metadata("Nonexistent Card")
+        self.assertEqual(unknown_meta["card_type"], "Unknown")
+        
+    def test_evaluate_hand_zero_lands(self):
+        """A hand with 0 lands should always be evaluated as MULLIGAN with High confidence."""
+        hand = ["Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser", "Giant Growth", "Volcanic Dragon", "Colossal Dreadmaw"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "MULLIGAN")
+        self.assertEqual(result["confidence"], "High")
+        self.assertTrue(any("0-land" in r for r in result["reasons"]))
+        
+    def test_evaluate_hand_seven_lands(self):
+        """A hand with 7 lands should always be evaluated as MULLIGAN with High confidence."""
+        hand = ["Forest", "Forest", "Forest", "Mountain", "Mountain", "Mountain", "Forest"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "MULLIGAN")
+        self.assertEqual(result["confidence"], "High")
+        self.assertTrue(any("7-land" in r for r in result["reasons"]))
+        
+    def test_evaluate_hand_one_land(self):
+        """A hand with 1 land and no castable plays is MULLIGAN. If has 1-mana play, is CLOSE."""
+        # Case A: Forest + Llanowar Elves (castable early play)
+        hand = ["Forest", "Llanowar Elves", "Goblin Piker", "Centaur Courser", "Volcanic Dragon", "Colossal Dreadmaw", "Shock"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "CLOSE")
+        self.assertEqual(result["confidence"], "Low")
+        
+        # Case B: Mountain + only Green cards or expensive cards
+        hand = ["Mountain", "Llanowar Elves", "Centaur Courser", "Volcanic Dragon", "Colossal Dreadmaw", "Giant Growth", "Centaur Courser"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "MULLIGAN")
+        self.assertEqual(result["confidence"], "High")
+        
+    def test_evaluate_hand_five_lands(self):
+        """A hand with 5 lands should be CLOSE if we have castable plays, otherwise MULLIGAN (not auto-mulligan)."""
+        # Case A: 5 lands, 2 spells (Llanowar Elves, Giant Growth - castable)
+        hand = ["Forest", "Forest", "Mountain", "Mountain", "Forest", "Llanowar Elves", "Giant Growth"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "CLOSE")
+        self.assertEqual(result["confidence"], "Medium")
+        
+        # Case B: 5 lands, 2 spells (Volcanic Dragon, Colossal Dreadmaw - both uncastable with 5 lands)
+        hand = ["Forest", "Forest", "Mountain", "Mountain", "Forest", "Volcanic Dragon", "Colossal Dreadmaw"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "MULLIGAN")
+        self.assertEqual(result["confidence"], "Medium")
+
+    def test_evaluate_hand_six_lands(self):
+        """A 6-land hand with an early play is CLOSE, otherwise MULLIGAN."""
+        # Shock is castable with a Mountain
+        hand = ["Forest", "Forest", "Forest", "Mountain", "Mountain", "Mountain", "Shock"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "CLOSE")
+        self.assertEqual(result["confidence"], "Medium")
+
+        # Volcanic Dragon (6 mana) is uncastable with 6 lands (requires RR, which we have, but needs 6 lands, which is fine, but it's not early play)
+        # Actually Volcanic Dragon has mana value 6. Let's see: early play check requires <= 2.
+        hand = ["Forest", "Forest", "Forest", "Mountain", "Mountain", "Mountain", "Volcanic Dragon"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "MULLIGAN")
+        self.assertEqual(result["confidence"], "High")
+        
+    def test_evaluate_hand_ideal_keep(self):
+        """A standard 3-land, balanced hand should be a KEEP with High confidence."""
+        hand = ["Forest", "Mountain", "Forest", "Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "KEEP")
+        self.assertEqual(result["confidence"], "High")
+        self.assertTrue(any("Strong 3-land hand" in r for r in result["reasons"]))
+        
+    def test_evaluate_hand_color_screw(self):
+        """A 3-land hand with all Green lands and only Red spells should warn about colors and not be KEEP."""
+        hand = ["Forest", "Forest", "Forest", "Shock", "Goblin Piker", "Volcanic Dragon", "Shock"]
+        result = evaluate_opening_hand(hand)
+        self.assertEqual(result["recommendation"], "MULLIGAN")
+        self.assertEqual(result["confidence"], "High")
+        self.assertTrue(any("Color mismatch" in r or "All spells" in r for r in result["risks"] + result["reasons"]))
+
+    def test_hand_score(self):
+        """Verifies that clear mulligans get low scores, solid keeps get high scores, and close hands are in the middle."""
+        # 1. Clear mulligan (0 lands)
+        hand_0_land = ["Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser", "Giant Growth", "Volcanic Dragon", "Colossal Dreadmaw"]
+        score_0_land = evaluate_opening_hand(hand_0_land)["hand_score"]
+        self.assertLessEqual(score_0_land, 30)
+
+        # 2. Solid keep (3 lands with castable early play)
+        hand_solid_keep = ["Forest", "Mountain", "Forest", "Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser"]
+        score_solid_keep = evaluate_opening_hand(hand_solid_keep)["hand_score"]
+        self.assertGreaterEqual(score_solid_keep, 70)
+
+        # 3. Close hand (5 lands with castable plays)
+        hand_close = ["Forest", "Forest", "Mountain", "Mountain", "Forest", "Llanowar Elves", "Giant Growth"]
+        score_close = evaluate_opening_hand(hand_close)["hand_score"]
+        self.assertTrue(35 <= score_close <= 65)
+
+    def test_calculate_hand_percentile_range(self):
+        """Verifies that calculate_hand_percentile returns a float within [0.0, 100.0]."""
+        from skills.probability import calculate_hand_percentile
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Forest", "Mountain", "Forest", "Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser"]
+        percentile = calculate_hand_percentile(deck, hand, num_simulations=100, seed=42)
+        self.assertIsInstance(percentile, float)
+        self.assertTrue(0.0 <= percentile <= 100.0)
+
+    def test_calculate_hand_percentile_comparison(self):
+        """Verify that premium hands get higher percentile scores than unplayable 0-land hands."""
+        from skills.probability import calculate_hand_percentile
+        deck = parse_decklist(self.sample_deck_path)
+        
+        good_hand = ["Forest", "Mountain", "Forest", "Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser"]
+        bad_hand = ["Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser", "Giant Growth", "Volcanic Dragon", "Colossal Dreadmaw"]
+        
+        good_percentile = calculate_hand_percentile(deck, good_hand, num_simulations=100, seed=42)
+        bad_percentile = calculate_hand_percentile(deck, bad_hand, num_simulations=100, seed=42)
+        
+        self.assertGreater(good_percentile, bad_percentile)
+
+    def test_evaluate_hand_with_deck_parameter(self):
+        """Check that evaluate_opening_hand handles optional deck and sets hand_percentile accordingly."""
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Forest", "Mountain", "Forest", "Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser"]
+        
+        # Test without deck parameter
+        res_no_deck = evaluate_opening_hand(hand)
+        self.assertIn("hand_percentile", res_no_deck)
+        self.assertIsNone(res_no_deck["hand_percentile"])
+        
+        # Test with deck parameter
+        res_with_deck = evaluate_opening_hand(hand, deck)
+        self.assertIsNotNone(res_with_deck["hand_percentile"])
+        self.assertTrue(0.0 <= res_with_deck["hand_percentile"] <= 100.0)
+
+    def test_curve_support_features(self):
+        """Verifies that curve support features are correctly calculated and that combat tricks are excluded from early plays."""
+        hand = ["Forest", "Forest", "Mountain", "Llanowar Elves", "Centaur Courser", "Giant Growth", "Shock"]
+        result = evaluate_opening_hand(hand)
+        features = result["hand_features"]
+        
+        # Lands = 3 (Forest, Forest, Mountain)
+        # Llanowar Elves is castable and has produces_mana = True
+        self.assertEqual(features["land_count"], 3)
+        self.assertEqual(features["effective_mana_sources"], 4) # 3 lands + 1 castable Llanowar Elves
+        self.assertTrue(features["has_mana_acceleration"])
+        self.assertFalse(features["has_land_access"])
+        self.assertEqual(features["curve_support_count"], 1) # Llanowar Elves is the only support card
+        
+        # Verify mana acceleration reason is present
+        self.assertTrue(any("Mana acceleration: Llanowar Elves" in r for r in result["reasons"]))
+
+        # Test that Giant Growth (combat trick) is not listed in reasons as an early play
+        # Let's check a hand where Giant Growth is the only early spell
+        hand_with_trick = ["Forest", "Giant Growth", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon", "Centaur Courser"]
+        result_trick = evaluate_opening_hand(hand_with_trick)
+        reasons_str = " ".join(result_trick["reasons"])
+        self.assertNotIn("Giant Growth", reasons_str)
+
+        # Test effective_mana_sources filtering for future mana needed
+        # With Forest + Mountain + Llanowar Elves (2 lands + Llanowar Elves), effective_mana_sources = 3.
+        # Centaur Courser (3 mana) should NOT be listed as future mana needed.
+        # Colossal Dreadmaw (6 mana) should still be listed.
+        hand_smoothing = ["Forest", "Mountain", "Llanowar Elves", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Colossal Dreadmaw"]
+        result_smoothing = evaluate_opening_hand(hand_smoothing)
+        risks_str = " ".join(result_smoothing["risks"])
+        self.assertNotIn("Centaur Courser", risks_str)
+        self.assertIn("Colossal Dreadmaw", risks_str)
+        
+        # Test grammatical verb agreement for a single spell ("requires")
+        hand_single_future = ["Forest", "Mountain", "Llanowar Elves", "Centaur Courser", "Goblin Piker", "Shock", "Colossal Dreadmaw"]
+        result_single = evaluate_opening_hand(hand_single_future)
+        self.assertTrue(any("Colossal Dreadmaw requires" in r for r in result_single["risks"]))
+        
+        # Test grammatical verb agreement for multiple spells ("require")
+        hand_multi_future = ["Forest", "Mountain", "Llanowar Elves", "Centaur Courser", "Goblin Piker", "Volcanic Dragon", "Colossal Dreadmaw"]
+        result_multi = evaluate_opening_hand(hand_multi_future)
+        self.assertTrue(any("Volcanic Dragon, Colossal Dreadmaw require" in r or "Colossal Dreadmaw, Volcanic Dragon require" in r for r in result_multi["risks"]))
+
+        # Test coaching summary for the Llanowar Elves sample hand
+        sample_hand = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw"]
+        result_sample = evaluate_opening_hand(sample_hand)
+        coaching = result_sample.get("coaching_summary", [])
+        self.assertTrue(any("Llanowar Elves turns a risky 2-land hand" in msg for msg in coaching))
+        self.assertTrue(any("Llanowar Elves into a 2- or 3-mana play" in msg for msg in coaching))
+        self.assertTrue(any("if Llanowar Elves is removed" in msg for msg in coaching))
+        self.assertTrue(any("expensive cards are not part of the opening plan" in msg for msg in coaching))
+
+    def test_hypergeometric_cumulative(self):
+        """Tests the hypergeometric cumulative probability function with known base cases."""
+        from skills.probability import hypergeometric_cumulative
+        
+        # 0 successes needed -> 100% (1.0)
+        self.assertEqual(hypergeometric_cumulative(0, 5, 2, 10), 1.0)
+        self.assertEqual(hypergeometric_cumulative(-1, 5, 2, 10), 1.0)
+        
+        # Impossible bounds (e.g. n < k or K < k)
+        self.assertEqual(hypergeometric_cumulative(3, 2, 5, 10), 0.0)
+        self.assertEqual(hypergeometric_cumulative(3, 5, 2, 10), 0.0)
+        
+        # Simple exact cases
+        # Draws = 1, Successes in Population = 1, Population Size = 2.
+        # Chance to draw at least 1 success in 1 draw = 1/2 = 0.5.
+        self.assertEqual(hypergeometric_cumulative(1, 1, 1, 2), 0.5)
+        
+        # Standard case check: N=40, K=17 (lands). Draws = 7. Chance to hit >= 3 lands.
+        # This should return a probability between 0.0 and 1.0.
+        prob = hypergeometric_cumulative(3, 7, 17, 40)
+        self.assertTrue(0.0 < prob < 1.0)
+
+    def test_hand_math_report_correctness(self):
+        """Verifies build_hand_math_report generates the correct output dictionary."""
+        from skills.evaluate_hand import build_hand_math_report
+        
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw"]
+        
+        report = build_hand_math_report(deck, hand)
+        self.assertIsNotNone(report)
+        self.assertEqual(report["hand_lands"], 2)
+        # Sample deck has 17 lands (9 Forest, 8 Mountain). Hand has 2 lands. Remaining lands = 15.
+        self.assertEqual(report["deck_lands_remaining"], 15)
+        self.assertEqual(report["remaining_deck_size"], 33)
+        
+        # Verify land drop keys exist
+        self.assertIn(3, report["land_drop_chances"])
+        self.assertIn(4, report["land_drop_chances"])
+        self.assertIn(5, report["land_drop_chances"])
+        
+        # Llanowar Elves should be listed under modifiers as "Mana Creature"
+        modifiers = [m["name"] for m in report["mana_modifiers"]]
+        self.assertIn("Llanowar Elves", modifiers)
+        
+        # Verify evaluate_opening_hand integrates it
+        result = evaluate_opening_hand(hand, deck)
+        self.assertIsNotNone(result.get("hand_math_report"))
+
+if __name__ == "__main__":
+    unittest.main()

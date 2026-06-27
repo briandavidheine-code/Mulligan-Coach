@@ -1,0 +1,667 @@
+from skills.parse_deck import get_card_metadata
+
+def build_card_info(hand: list) -> tuple:
+    """
+    Parses each card name in the hand and retrieves its metadata.
+    Returns two lists: lands (list of metadata dicts) and spells (list of metadata dicts).
+    """
+    lands = []
+    spells = []
+    for card_name in hand:
+        meta = get_card_metadata(card_name)
+        card_info = {
+            "name": card_name,
+            "is_land": meta["is_land"],
+            "colors": meta["colors"],
+            "mana_value": meta["mana_value"],
+            "card_type": meta["card_type"],
+            "produces_mana": meta["produces_mana"],
+            "finds_land": meta["finds_land"],
+            "draws_cards": meta["draws_cards"],
+            "filters_cards": meta["filters_cards"],
+            "creates_treasure": meta["creates_treasure"],
+            "is_combat_trick": meta["is_combat_trick"],
+            "is_removal": meta["is_removal"]
+        }
+        if meta["is_land"]:
+            lands.append(card_info)
+        else:
+            spells.append(card_info)
+    return lands, spells
+
+def get_colors_produced(lands: list) -> set:
+    """
+    Extracts the set of unique colors produced by the lands in hand.
+    """
+    colors_produced = set()
+    for land in lands:
+        for c in land["colors"]:
+            colors_produced.add(c)
+    return colors_produced
+
+def analyze_castability(spells: list, colors_produced: set, num_lands: int) -> tuple:
+    """
+    Analyzes which spells are castable based on colors produced and land count.
+    
+    Returns a tuple:
+    (castable_spells, uncastable_spells, missing_color_spells, future_mana_spells, earliest_castable_spell_turn, expensive_spells)
+    """
+    castable_spells = []
+    uncastable_spells = []
+    expensive_spells = []
+    
+    for spell in spells:
+        # A spell is castable if we have a matching color and enough total lands
+        has_color = not spell["colors"] or any(c in colors_produced for c in spell["colors"])
+        has_enough_mana = num_lands >= spell["mana_value"]
+        
+        is_castable = has_color and has_enough_mana
+        
+        if is_castable:
+            castable_spells.append(spell)
+        else:
+            uncastable_spells.append(spell)
+            
+        if spell["mana_value"] >= 4:
+            expensive_spells.append(spell)
+
+    # Compute earliest castable spell turn (lowest mana value among castable spells)
+    castable_mana_values = [spell["mana_value"] for spell in castable_spells]
+    earliest_castable_spell_turn = min(castable_mana_values) if castable_mana_values else None
+
+    # Categorize uncastable spells
+    missing_color_spells = [s["name"] for s in uncastable_spells if s["colors"] and not any(c in colors_produced for c in s["colors"])]
+    future_mana_spells = [s["name"] for s in uncastable_spells if (not s["colors"] or any(c in colors_produced for c in s["colors"])) and num_lands < s["mana_value"]]
+
+    return (
+        castable_spells,
+        uncastable_spells,
+        missing_color_spells,
+        future_mana_spells,
+        earliest_castable_spell_turn,
+        expensive_spells
+    )
+
+def build_curve_profile(spells: list, colors_produced: set, num_lands: int) -> dict:
+    """
+    Groups castable or potentially castable spells by their mana value / turn.
+    A spell is considered potentially castable if its colors match the colors produced by lands in hand.
+    If there are no lands in hand, all spells are treated as potentially castable.
+    """
+    profile = {
+        "turn_1": [],
+        "turn_2": [],
+        "turn_3": [],
+        "turn_4_plus": []
+    }
+    
+    for spell in spells:
+        has_color = not spell["colors"] or any(c in colors_produced for c in spell["colors"])
+        
+        # Include if we have the color or if we have 0 lands in hand (potentially castable later)
+        if has_color or num_lands == 0:
+            name = spell["name"]
+            mv = spell["mana_value"]
+            if mv == 1:
+                profile["turn_1"].append(name)
+            elif mv == 2:
+                profile["turn_2"].append(name)
+            elif mv == 3:
+                profile["turn_3"].append(name)
+            else:
+                profile["turn_4_plus"].append(name)
+                
+    return profile
+
+def build_hand_features(hand: list) -> dict:
+    """
+    Extracts objective features and statistics from the opening hand.
+    This groups all non-opinionated observations in one place.
+    """
+    lands, spells = build_card_info(hand)
+    num_lands = len(lands)
+    num_spells = len(spells)
+    colors_produced = get_colors_produced(lands)
+    
+    (
+        castable_spells,
+        uncastable_spells,
+        missing_color_spells,
+        future_mana_spells,
+        earliest_castable_spell_turn,
+        expensive_spells
+    ) = analyze_castability(spells, colors_produced, num_lands)
+
+    curve_profile = build_curve_profile(spells, colors_produced, num_lands)
+
+    # Calculate curve support and mana smoothing features
+    all_cards = lands + spells
+    curve_support_count = 0
+    has_mana_acceleration = False
+    has_land_access = False
+    has_card_selection = False
+    has_card_draw = False
+    has_treasure_or_fixing = False
+
+    for card in all_cards:
+        is_support = False
+        if card.get("produces_mana"):
+            has_mana_acceleration = True
+            is_support = True
+        if card.get("finds_land"):
+            has_land_access = True
+            is_support = True
+        if card.get("draws_cards"):
+            has_card_draw = True
+            is_support = True
+        if card.get("filters_cards"):
+            has_card_selection = True
+            is_support = True
+        if card.get("creates_treasure"):
+            has_treasure_or_fixing = True
+            is_support = True
+            
+        if is_support:
+            curve_support_count += 1
+
+    # Castable cards that produce mana
+    castable_mana_producers = [c for c in castable_spells if c.get("produces_mana")]
+    effective_mana_sources = num_lands + len(castable_mana_producers)
+
+    return {
+        "land_count": num_lands,
+        "spell_count": num_spells,
+        "colors_produced": colors_produced,
+        "earliest_castable_spell_turn": earliest_castable_spell_turn,
+        "castable_spell_count": len(castable_spells),
+        "uncastable_spell_count": len(uncastable_spells),
+        "expensive_spell_count": len(expensive_spells),
+        "missing_color_spell_count": len(missing_color_spells),
+        "future_mana_spell_count": len(future_mana_spells),
+        "curve_profile": curve_profile,
+        # Curve support and mana smoothing features
+        "curve_support_count": curve_support_count,
+        "has_mana_acceleration": has_mana_acceleration,
+        "has_land_access": has_land_access,
+        "has_card_selection": has_card_selection,
+        "has_card_draw": has_card_draw,
+        "has_treasure_or_fixing": has_treasure_or_fixing,
+        "effective_mana_sources": effective_mana_sources,
+        # Save lists/dictionaries for the evaluation phase
+        "castable_spells": castable_spells,
+        "uncastable_spells": uncastable_spells,
+        "missing_color_spells": missing_color_spells,
+        "future_mana_spells": future_mana_spells,
+        "expensive_spells": expensive_spells
+    }
+
+def describe_land_count(num_lands: int) -> str:
+    """
+    Returns a description of the land count in the opening hand.
+    """
+    if num_lands == 2:
+        return "Functional 2-land hand, but finding additional mana is important."
+    elif num_lands == 3:
+        return "Strong 3-land hand, ideal for a typical Limited opener."
+    elif num_lands == 4:
+        return "Stable 4-land hand, providing enough lands to develop."
+    elif num_lands == 5:
+        return "Decent 5-land hand, ensuring you won't miss early land drops."
+    return ""
+
+def describe_missing_colors(missing_color_spells: list) -> str:
+    """
+    Returns a formatted string warning about missing mana colors.
+    """
+    if not missing_color_spells:
+        return ""
+    return f"Missing color: {', '.join(missing_color_spells)} require colors not currently available."
+
+def describe_future_mana(future_mana_spells: list, effective_mana_sources: int = None) -> str:
+    """
+    Returns a formatted string warning about spells requiring more land drops.
+    If effective_mana_sources is provided, it filters out spells that can be cast
+    using our active mana sources + castable mana producers.
+    """
+    if not future_mana_spells:
+        return ""
+        
+    needed_spells = []
+    for spell_name in future_mana_spells:
+        if effective_mana_sources is not None:
+            meta = get_card_metadata(spell_name)
+            if meta["mana_value"] <= effective_mana_sources:
+                continue
+        needed_spells.append(spell_name)
+        
+    if not needed_spells:
+        return ""
+    verb = "requires" if len(needed_spells) == 1 else "require"
+    return f"Future mana needed: {', '.join(needed_spells)} {verb} additional land drops."
+
+def describe_expensive_spells(expensive_spells: list, num_lands: int) -> str:
+    """
+    Returns a description of how expensive spells affect the opening hand.
+    """
+    if not expensive_spells:
+        return ""
+    
+    spell_names = ", ".join([s["name"] if isinstance(s, dict) else s for s in expensive_spells])
+    
+    if num_lands == 2:
+        return f"Too many expensive spells (mana value 4+): {spell_names}."
+    elif num_lands == 3:
+        return f"Multiple expensive spells (mana value 4+): {spell_names}."
+    elif num_lands in [4, 5]:
+        return f"Late-game plan: expensive spells ({spell_names}) can act as finishers once mana is developed."
+    return ""
+
+def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
+    """
+    Evaluates a 7-card opening hand using rule-based MTG Limited heuristics.
+    
+    Returns a dictionary with:
+      - "recommendation": "KEEP", "MULLIGAN", or "CLOSE"
+      - "confidence": "Low", "Medium", or "High"
+      - "reasons": list of strings explaining why
+      - "risks": list of strings explaining risks
+      - "earliest_castable_spell_turn": lowest mana value of a castable spell (or None)
+      - "curve_profile": dict grouping castable/potentially castable spells by turn
+      - "hand_score": integer from 0 to 100 representing hand strength
+      - "hand_features": dict containing objective observations
+      - "hand_percentile": float representing percentile rank vs deck, or None if deck not provided
+    """
+    # 1. Build hand features
+    features = build_hand_features(hand)
+    
+    num_lands = features["land_count"]
+    earliest_castable_spell_turn = features["earliest_castable_spell_turn"]
+    castable_spells = features["castable_spells"]
+    uncastable_spells = features["uncastable_spells"]
+    missing_color_spells = features["missing_color_spells"]
+    future_mana_spells = features["future_mana_spells"]
+    expensive_spells = features["expensive_spells"]
+    curve_profile = features["curve_profile"]
+
+    # 2. Base evaluation logic based on land count
+    reasons = []
+    risks = []
+    
+    # Defaults
+    recommendation = "KEEP"
+    confidence = "High"
+    
+    # Standard evaluation paths
+    if num_lands == 0:
+        recommendation = "MULLIGAN"
+        confidence = "High"
+        reasons.append("0-land hand is completely unplayable.")
+        risks.append("You cannot play any spells without mana sources.")
+        
+    elif num_lands == 7:
+        recommendation = "MULLIGAN"
+        confidence = "High"
+        reasons.append("7-land hand contains no active spells.")
+        risks.append("You have no board presence or action; you will fall behind immediately.")
+        
+    elif num_lands == 6:
+        # Close only if the 1 spell is a cheap, castable play (turn 1 or 2)
+        if earliest_castable_spell_turn in [1, 2]:
+            recommendation = "CLOSE"
+            confidence = "Medium"
+            reasons.append(f"Contains a castable early play: '{castable_spells[0]['name']}'.")
+            risks.append("Extremely high risk of flooding (drawing too many lands) with 6 lands already.")
+        else:
+            recommendation = "MULLIGAN"
+            confidence = "High"
+            reasons.append("6-land hand offers very little action.")
+            risks.append("High risk of mana flood; the single spell is either uncastable or too slow.")
+            
+    elif num_lands == 1:
+        # Close if we have 1-mana castable spells (earliest_castable_spell_turn in [1, 2])
+        if earliest_castable_spell_turn in [1, 2]:
+            recommendation = "CLOSE"
+            confidence = "Low"
+            reasons.append("Contains 1-mana castable spell(s) to start the game.")
+            risks.append("Extremely high risk of mana screw. You must draw lands immediately to play other spells.")
+        else:
+            recommendation = "MULLIGAN"
+            confidence = "High"
+            reasons.append("1-land hand with no castable early plays is too slow and risky.")
+            risks.append("High risk of failing to cast any spells in the early turns.")
+            
+    elif num_lands == 5:
+        # Treat 5-land hands as risky/close
+        reasons.append(describe_land_count(5))
+        
+        # Check for expensive spells as a potential late-game plan in 5-land hands
+        desc_expensive = describe_expensive_spells(expensive_spells, 5)
+        if desc_expensive:
+            reasons.append(desc_expensive)
+            
+        if earliest_castable_spell_turn is not None:
+            recommendation = "CLOSE"
+            confidence = "Medium"
+            reasons.append("You have castable spells to interact with the board.")
+            risks.append("Risk of mana flood (drawing too many lands and not enough spells).")
+        else:
+            recommendation = "MULLIGAN"
+            confidence = "Medium"
+            
+            desc_missing = describe_missing_colors(missing_color_spells)
+            if desc_missing:
+                risks.append(desc_missing)
+            desc_future = describe_future_mana(future_mana_spells, features["effective_mana_sources"])
+            if desc_future:
+                risks.append(desc_future)
+                
+            risks.append("No active play and high risk of drawing more lands (mana flood).")
+            
+    else:  # 2, 3, or 4 lands
+        reasons.append(describe_land_count(num_lands))
+        
+        # Castability checks for uncastable spells
+        if len(uncastable_spells) > 0:
+            desc_missing = describe_missing_colors(missing_color_spells)
+            if desc_missing:
+                risks.append(desc_missing)
+            desc_future = describe_future_mana(future_mana_spells, features["effective_mana_sources"])
+            if desc_future:
+                risks.append(desc_future)
+        
+        # Early plays check using earliest castable spell turn
+        if earliest_castable_spell_turn in [1, 2]:
+            strong_plays = [s["name"] for s in castable_spells if s["mana_value"] <= 2 and not s.get("is_combat_trick")]
+            if strong_plays:
+                reasons.append(f"Strong early play (mana value 1-2): {', '.join(strong_plays)}.")
+        elif earliest_castable_spell_turn == 3:
+            acceptable_plays = [s["name"] for s in castable_spells if s["mana_value"] == 3]
+            reasons.append(f"Acceptable first play (mana value 3): {', '.join(acceptable_plays)}.")
+        elif earliest_castable_spell_turn is not None and earliest_castable_spell_turn >= 4:
+            slow_plays = [s["name"] for s in castable_spells]
+            risks.append(f"Slow start risk: first castable play is mana value 4+ ({', '.join(slow_plays)}).")
+            recommendation = "CLOSE"
+            confidence = "Medium"
+        else:  # earliest_castable_spell_turn is None
+            risks.append("No currently castable spells in hand.")
+            if recommendation != "MULLIGAN":
+                recommendation = "CLOSE"
+                confidence = "Medium"
+            
+        # Expensive spells check
+        if len(expensive_spells) >= 3:
+            desc_expensive = describe_expensive_spells(expensive_spells, num_lands)
+            if desc_expensive:
+                if num_lands == 2:
+                    risks.append(desc_expensive)
+                    recommendation = "CLOSE"
+                    confidence = "Medium"
+                elif num_lands == 3:
+                    risks.append(desc_expensive)
+                elif num_lands == 4:
+                    reasons.append(desc_expensive)
+                
+        # If all spells in hand are uncastable
+        if len(castable_spells) == 0:
+            recommendation = "MULLIGAN"
+            confidence = "High"
+            reasons.append("All spells in hand are currently uncastable.")
+            risks.append("Cannot affect the board until drawing correct lands.")
+            
+        # If perfect hand (3-4 lands, castable early plays, no color issues)
+        if len(uncastable_spells) == 0 and earliest_castable_spell_turn in [1, 2] and len(expensive_spells) < 3:
+            recommendation = "KEEP"
+            confidence = "High"
+            reasons.append("All spells in hand are castable with current mana colors.")
+            
+    # Add mana acceleration reason if we have castable mana producers in hand
+    castable_mana_producers = [c["name"] for c in castable_spells if c.get("produces_mana")]
+    if castable_mana_producers:
+        reasons.append(f"Mana acceleration: {', '.join(castable_mana_producers)} increases this hand's effective mana sources.")
+            
+    # 3. Compute hand score
+    hand_score = 50
+    
+    # Adjust based on land count
+    if num_lands == 0 or num_lands == 7:
+        hand_score -= 30
+    elif num_lands == 1 or num_lands == 6:
+        if earliest_castable_spell_turn in [1, 2]:
+            hand_score -= 10
+        else:
+            hand_score -= 25
+    elif num_lands == 5:
+        if earliest_castable_spell_turn is not None:
+            hand_score -= 5
+        else:
+            hand_score -= 20
+    elif num_lands == 2:
+        if earliest_castable_spell_turn is not None:
+            hand_score += 5
+        else:
+            hand_score -= 10
+    elif num_lands == 3:
+        if earliest_castable_spell_turn is not None:
+            hand_score += 15
+        else:
+            hand_score -= 5
+    elif num_lands == 4:
+        if earliest_castable_spell_turn is not None:
+            hand_score += 10
+        else:
+            hand_score -= 5
+ 
+    # Adjust based on earliest castable spell turn (for hands with lands)
+    if 0 < num_lands < 7:
+        if earliest_castable_spell_turn in [1, 2]:
+            hand_score += 15
+        elif earliest_castable_spell_turn == 3:
+            hand_score += 5
+        elif earliest_castable_spell_turn is not None and earliest_castable_spell_turn >= 4:
+            hand_score -= 10
+        else: # None
+            hand_score -= 25
+ 
+    # Penalize missing colors
+    if missing_color_spells:
+        hand_score -= 15
+ 
+    # Penalize serious flood/screw risk
+    if num_lands == 2 and len(expensive_spells) >= 3:
+        hand_score -= 10
+ 
+    # Clamp the score between 0 and 100
+    hand_score = max(0, min(100, hand_score))
+ 
+    # Calculate hand percentile if deck is provided
+    hand_percentile = None
+    if deck:
+        from skills.probability import calculate_hand_percentile
+        hand_percentile = calculate_hand_percentile(deck, hand)
+
+    # Calculate coaching summary
+    coaching_summary = build_coaching_summary(features, recommendation, hand_score)
+
+    # Calculate hand math report if deck is provided
+    hand_math_report = None
+    if deck:
+        hand_math_report = build_hand_math_report(deck, hand)
+
+    return {
+        "recommendation": recommendation,
+        "confidence": confidence,
+        "reasons": reasons,
+        "risks": risks,
+        "earliest_castable_spell_turn": earliest_castable_spell_turn,
+        "curve_profile": curve_profile,
+        "hand_score": hand_score,
+        "hand_features": features,
+        "hand_percentile": hand_percentile,
+        "coaching_summary": coaching_summary,
+        "hand_math_report": hand_math_report
+    }
+
+def build_hand_math_report(deck: list, hand: list) -> dict:
+    """
+    Generates a detailed mathematical report of the hand relative to the deck.
+    Calculates hypergeometric probabilities for land drops and castability on curve.
+    """
+    from skills.probability import hypergeometric_cumulative
+    
+    lands, spells = build_card_info(hand)
+    hand_lands = len(lands)
+    
+    # Calculate total lands in deck
+    deck_lands = len([c for c in deck if get_card_metadata(c)["is_land"]])
+    deck_lands_remaining = deck_lands - hand_lands
+    remaining_deck_size = len(deck) - len(hand) # e.g. 33
+    
+    # 1. Land drop chances for Turns 3, 4, 5
+    land_drop_chances = {}
+    for target in [3, 4, 5]:
+        needed = target - hand_lands
+        if needed <= 0:
+            play_chance = 1.0
+            draw_chance = 1.0
+        else:
+            # On the play: draws = target - 1
+            play_chance = hypergeometric_cumulative(needed, target - 1, deck_lands_remaining, remaining_deck_size)
+            # On the draw: draws = target
+            draw_chance = hypergeometric_cumulative(needed, target, deck_lands_remaining, remaining_deck_size)
+            
+        land_drop_chances[target] = {
+            "play": round(play_chance * 100, 1),
+            "draw": round(draw_chance * 100, 1)
+        }
+        
+    # 2. Spell castability chances on curve
+    spell_castability_chances = []
+    features = build_hand_features(hand)
+    castable_names = [s["name"] for s in features["castable_spells"]]
+    
+    for spell in spells:
+        name = spell["name"]
+        mv = spell["mana_value"]
+        already_castable = name in castable_names
+        
+        needed = mv - hand_lands
+        if already_castable or needed <= 0:
+            play_chance = 1.0
+            draw_chance = 1.0
+        else:
+            play_chance = hypergeometric_cumulative(needed, mv - 1, deck_lands_remaining, remaining_deck_size)
+            draw_chance = hypergeometric_cumulative(needed, mv, deck_lands_remaining, remaining_deck_size)
+            
+        spell_castability_chances.append({
+            "name": name,
+            "mana_value": mv,
+            "chance_on_play": round(play_chance * 100, 1),
+            "chance_on_draw": round(draw_chance * 100, 1),
+            "already_castable": already_castable,
+            "needed_lands": max(0, needed)
+        })
+        
+    # 3. Mana modifiers in hand
+    mana_modifiers = []
+    for c in lands + spells:
+        # Check if the card has any mana-smoothing / support capabilities
+        is_mod = (
+            c.get("produces_mana") or
+            c.get("finds_land") or
+            c.get("draws_cards") or
+            c.get("filters_cards") or
+            c.get("creates_treasure")
+        )
+        if is_mod:
+            # Determine category string
+            categories = []
+            if c.get("produces_mana"): categories.append("Mana Creature")
+            if c.get("finds_land"): categories.append("Land search")
+            if c.get("draws_cards"): categories.append("Card draw")
+            if c.get("filters_cards"): categories.append("Card selection")
+            if c.get("creates_treasure"): categories.append("Treasure/fixing")
+            
+            mana_modifiers.append({
+                "name": c["name"],
+                "categories": categories
+            })
+            
+    return {
+        "hand_lands": hand_lands,
+        "deck_lands_remaining": deck_lands_remaining,
+        "remaining_deck_size": remaining_deck_size,
+        "land_drop_chances": land_drop_chances,
+        "spell_castability_chances": spell_castability_chances,
+        "castable_spells": castable_names,
+        "future_mana_spells": features["future_mana_spells"],
+        "mana_modifiers": mana_modifiers
+    }
+
+def build_coaching_summary(features: dict, recommendation: str, hand_score: int) -> list:
+    """
+    Analyzes hand features and generates strategic coaching insight messages.
+    """
+    messages = []
+    
+    num_lands = features["land_count"]
+    has_mana_accel = features["has_mana_acceleration"]
+    castable_spells = features["castable_spells"]
+    expensive_spells = features["expensive_spells"]
+    
+    # Check for specific cards by name in castable spells
+    has_elves = any(s["name"] == "Llanowar Elves" for s in castable_spells)
+    has_piker = any(s["name"] == "Goblin Piker" for s in castable_spells)
+    has_courser = any(s["name"] == "Centaur Courser" for s in castable_spells)
+    
+    # 1. Premium 2-land hand with Llanowar Elves (Sample Hand case)
+    if num_lands == 2 and has_elves and recommendation == "KEEP":
+        messages.append("This is a keep because Llanowar Elves turns a risky 2-land hand into a functional curve.")
+        if has_piker or has_courser:
+            messages.append("Your likely plan is T1 Llanowar Elves into a 2- or 3-mana play.")
+        messages.append("The main risk is that if Llanowar Elves is removed, the hand becomes much more dependent on drawing lands.")
+        
+        # Payoffs warning
+        if expensive_spells:
+            messages.append("The expensive cards are not part of the opening plan; they are payoff if you continue hitting mana.")
+            
+    # 2. General 0 or 7 land hands
+    elif num_lands == 0 or num_lands == 7:
+        messages.append("This hand is unplayable due to lack of action or lack of mana. Easy mulligan.")
+        
+    # 3. General 6 land hands
+    elif num_lands == 6:
+        messages.append("This hand suffers from extreme flood risk. You will have too few active spells to compete.")
+        
+    # 4. General 1 land hands
+    elif num_lands == 1:
+        if has_mana_accel:
+            messages.append("A 1-land hand is extremely fragile. Even with a mana creature, you must draw land drops immediately.")
+        else:
+            messages.append("This hand cannot develop. A 1-land hand without extremely cheap proactive plays is an automatic mulligan.")
+            
+    # 5. General 5 land hands
+    elif num_lands == 5:
+        messages.append("With 5 lands, you risk running out of gas quickly. Focus on playing your threats and hope to draw action instead of more mana.")
+        
+    # 6. General 2 land hands without acceleration
+    elif num_lands == 2:
+        messages.append("This 2-land hand is more keepable because Llanowar Elves acts as a bridge to 3 mana." if has_mana_accel else
+                        "This 2-land hand requires you to draw your third land on time to function. Look to play your 2-drop to buy time.")
+        if has_mana_accel:
+            messages.append("The hand depends heavily on Llanowar Elves surviving; if it dies, the hand becomes much slower.")
+            
+    # 7. Standard 3 or 4 land hands
+    else:
+        messages.append("This hand has a solid foundation of lands and spells to start the game.")
+        
+        # Check tempo
+        earliest_turn = features["earliest_castable_spell_turn"]
+        if earliest_turn is not None and earliest_turn >= 4:
+            messages.append("Your realistic early plan is to develop mana first, then deploy your 3-drop.")
+        elif earliest_turn is not None:
+            messages.append("Your early plan is to deploy your cheap spells on curve to establish board presence.")
+            
+        if expensive_spells:
+            messages.append("The expensive cards are not part of the opening plan; they are payoff if you continue hitting mana.")
+            
+    return messages
