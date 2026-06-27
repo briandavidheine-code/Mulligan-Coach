@@ -433,5 +433,37 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertTrue(dragon["plus_1_play"] > dragon["on_curve_play"])
         self.assertTrue(dragon["plus_2_play"] > dragon["plus_1_play"])
 
+    def test_colored_pip_requirements(self):
+        """Verifies colored pip requirements (e.g. GG/RR) and active mana modifier assistance."""
+        from skills.evaluate_hand import build_hand_math_report
+        deck = parse_decklist(self.sample_deck_path)
+        
+        # 1. A card requiring GG is not treated as color-ready with only one Forest.
+        hand1 = ["Forest", "Mountain", "Llanowar Elves", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon", "Shock"]
+        report1 = build_hand_math_report(deck, hand1)
+        dreadmaw_land_only = next(c for c in report1["color_aware_chances"] if c["name"] == "Colossal Dreadmaw")
+        self.assertLess(dreadmaw_land_only["chance_required_color_by_curve_turn_on_play"], 100.0)
+        
+        # 2. A card requiring GG is color-ready with two Forests.
+        hand2 = ["Forest", "Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon", "Shock"]
+        report2 = build_hand_math_report(deck, hand2)
+        dreadmaw_2_forests = next(c for c in report2["color_aware_chances"] if c["name"] == "Colossal Dreadmaw")
+        self.assertEqual(dreadmaw_2_forests["chance_required_color_by_curve_turn_on_play"], 100.0)
+        
+        # 3. A card requiring GG can become color-ready with one Forest plus active Llanowar Elves on later turns.
+        dreadmaw_adjusted = next(c for c in report1["modifier_adjusted_chances"] if c["name"] == "Colossal Dreadmaw")
+        self.assertEqual(dreadmaw_adjusted["chance_required_color_by_curve_turn_on_play"], 100.0)
+        self.assertEqual(dreadmaw_adjusted["chance_required_color_by_curve_turn_on_draw"], 100.0)
+        
+        # 4. Mountain, Mountain, Llanowar Elves does not make green cards color-ready because Elf is inactive.
+        hand4 = ["Mountain", "Mountain", "Llanowar Elves", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon", "Shock"]
+        report4 = build_hand_math_report(deck, hand4)
+        dreadmaw_inactive = next(c for c in report4["modifier_adjusted_chances"] if c["name"] == "Colossal Dreadmaw")
+        self.assertLess(dreadmaw_inactive["chance_required_color_by_curve_turn_on_play"], 100.0)
+        
+        # 5. Existing single-pip cards like Shock still work normally.
+        shock = next(c for c in report1["color_aware_chances"] if c["name"] == "Shock")
+        self.assertEqual(shock["chance_required_color_by_curve_turn_on_play"], 100.0)
+
 if __name__ == "__main__":
     unittest.main()

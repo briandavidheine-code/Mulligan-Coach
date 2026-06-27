@@ -19,6 +19,7 @@ CARD_METADATA = {
     "Llanowar Elves": {
         "is_land": False,
         "colors": ["G"],
+        "color_requirements": {"G": 1},
         "mana_value": 1,
         "card_type": "Creature",
         "produces_mana": True
@@ -26,6 +27,7 @@ CARD_METADATA = {
     "Giant Growth": {
         "is_land": False,
         "colors": ["G"],
+        "color_requirements": {"G": 1},
         "mana_value": 1,
         "card_type": "Instant",
         "is_combat_trick": True
@@ -33,6 +35,7 @@ CARD_METADATA = {
     "Shock": {
         "is_land": False,
         "colors": ["R"],
+        "color_requirements": {"R": 1},
         "mana_value": 1,
         "card_type": "Instant",
         "is_removal": True
@@ -40,24 +43,28 @@ CARD_METADATA = {
     "Goblin Piker": {
         "is_land": False,
         "colors": ["R"],
+        "color_requirements": {"R": 1},
         "mana_value": 2,
         "card_type": "Creature"
     },
     "Centaur Courser": {
         "is_land": False,
         "colors": ["G"],
+        "color_requirements": {"G": 1},
         "mana_value": 3,
         "card_type": "Creature"
     },
     "Volcanic Dragon": {
         "is_land": False,
         "colors": ["R"],
+        "color_requirements": {"R": 2},
         "mana_value": 6,
         "card_type": "Creature"
     },
     "Colossal Dreadmaw": {
         "is_land": False,
         "colors": ["G"],
+        "color_requirements": {"G": 2},
         "mana_value": 6,
         "card_type": "Creature"
     },
@@ -140,7 +147,8 @@ def get_card_metadata(card_name: str) -> dict:
         "landcycling_cost": int(meta.get("landcycling_cost", 0)),
         "creates_treasure": meta.get("creates_treasure", False),
         "is_combat_trick": meta.get("is_combat_trick", False),
-        "is_removal": meta.get("is_removal", False)
+        "is_removal": meta.get("is_removal", False),
+        "color_requirements": meta.get("color_requirements", {c: 1 for c in meta.get("colors", [])})
     }
 
 def parse_decklist(file_path: str) -> list:

@@ -241,7 +241,7 @@ def main():
             
         print("\nColor-Aware Card Access by Curve Turn:")
         for spell in report["color_aware_chances"]:
-            color_suffix = f" (color: {spell['required_color']})" if spell['required_color'] else ""
+            color_suffix = f" (requires: {spell['required_color']})" if spell['required_color'] else ""
             print(f"- {spell['name']} (MV {spell['mana_value']}){color_suffix}:")
             print(f"  * Land Access: Play {spell['chance_enough_lands_by_curve_turn_on_play']}% | Draw {spell['chance_enough_lands_by_curve_turn_on_draw']}%")
             print(f"  * Color Access: Play {spell['chance_required_color_by_curve_turn_on_play']}% | Draw {spell['chance_required_color_by_curve_turn_on_draw']}%")
@@ -254,6 +254,15 @@ def main():
                 print(f"  * On Curve (Turn {card['mana_value']}): Play {card['on_curve_play']}% | Draw {card['on_curve_draw']}%")
                 print(f"  * +1 Turn (Turn {card['mana_value'] + 1}): Play {card['plus_1_play']}% | Draw {card['plus_1_draw']}%")
                 print(f"  * +2 Turns (Turn {card['mana_value'] + 2}): Play {card['plus_2_play']}% | Draw {card['plus_2_draw']}%")
+                
+        print("\nModifier-Adjusted Card Access by Curve Turn:")
+        print("Assumes Llanowar Elves survives.")
+        for spell in report["modifier_adjusted_chances"]:
+            color_suffix = f" (requires: {spell['required_color']})" if spell['required_color'] else ""
+            print(f"- {spell['name']} (MV {spell['mana_value']}){color_suffix}:")
+            print(f"  * Land Access: Play {spell['chance_enough_lands_by_curve_turn_on_play']}% | Draw {spell['chance_enough_lands_by_curve_turn_on_draw']}%")
+            print(f"  * Color Access: Play {spell['chance_required_color_by_curve_turn_on_play']}% | Draw {spell['chance_required_color_by_curve_turn_on_draw']}%")
+            print(f"  * Combined (bottleneck estimate): Play {spell['chance_color_and_land_access_by_curve_turn_on_play']}% | Draw {spell['chance_color_and_land_access_by_curve_turn_on_draw']}%")
             
         if report["mana_modifiers"]:
             print("\nMana Modifiers in Hand:")

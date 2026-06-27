@@ -21,7 +21,8 @@ def build_card_info(hand: list) -> tuple:
             "filters_cards": meta["filters_cards"],
             "creates_treasure": meta["creates_treasure"],
             "is_combat_trick": meta["is_combat_trick"],
-            "is_removal": meta["is_removal"]
+            "is_removal": meta["is_removal"],
+            "color_requirements": meta["color_requirements"]
         }
         if meta["is_land"]:
             lands.append(card_info)
@@ -515,14 +516,17 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
         "hand_math_report": hand_math_report
     }
 
-def calculate_color_aware_access_at_turn(spell: dict, target_turn: int, hand_lands: int, deck_lands_remaining: int, remaining_deck_size: int, lands: list, deck: list) -> dict:
+def calculate_color_aware_access_at_turn(spell: dict, target_turn: int, hand_lands: int, deck_lands_remaining: int, remaining_deck_size: int, lands: list, deck: list, castable_names: list, use_modifiers: bool) -> dict:
     from skills.probability import hypergeometric_cumulative
     
     mv = spell["mana_value"]
-    colors = spell["colors"]
+    color_reqs = spell.get("color_requirements", {})
+    
+    has_active_elf = "Llanowar Elves" in castable_names
+    modifier_lands = 1 if (use_modifiers and has_active_elf and target_turn >= 2) else 0
     
     # Land access chances
-    needed_lands = mv - hand_lands
+    needed_lands = max(0, mv - hand_lands - modifier_lands)
     if needed_lands <= 0:
         land_play = 1.0
         land_draw = 1.0
@@ -531,24 +535,33 @@ def calculate_color_aware_access_at_turn(spell: dict, target_turn: int, hand_lan
         land_draw = hypergeometric_cumulative(needed_lands, target_turn, deck_lands_remaining, remaining_deck_size)
         
     # Color access chances
-    if not colors:
+    color_probs = []
+    for C, R_C in color_reqs.items():
+        hand_sources = len([land for land in lands if C in land["colors"]])
+        active_sources = hand_sources
+        if use_modifiers and C == "G" and has_active_elf and target_turn >= 2:
+            active_sources += 1
+            
+        needed_sources = max(0, R_C - active_sources)
+        deck_sources = len([card for card in deck if get_card_metadata(card)["is_land"] and C in get_card_metadata(card)["colors"]])
+        deck_sources_remaining = deck_sources - hand_sources
+        
+        if needed_sources == 0:
+            c_play = 1.0
+            c_draw = 1.0
+        else:
+            c_play = hypergeometric_cumulative(needed_sources, target_turn - 1, deck_sources_remaining, remaining_deck_size)
+            c_draw = hypergeometric_cumulative(needed_sources, target_turn, deck_sources_remaining, remaining_deck_size)
+            
+        color_probs.append((c_play, c_draw))
+        
+    if not color_probs:
         color_play = 1.0
         color_draw = 1.0
     else:
-        required_color = colors[0]
-        # Count color sources in deck
-        deck_color_sources = len([card for card in deck if get_card_metadata(card)["is_land"] and required_color in get_card_metadata(card)["colors"]])
-        # Count color sources in hand
-        hand_color_sources = len([card for card in lands if required_color in card["colors"]])
-        deck_color_sources_remaining = deck_color_sources - hand_color_sources
+        color_play = min(p[0] for p in color_probs)
+        color_draw = min(p[1] for p in color_probs)
         
-        if hand_color_sources > 0:
-            color_play = 1.0
-            color_draw = 1.0
-        else:
-            color_play = hypergeometric_cumulative(1, target_turn - 1, deck_color_sources_remaining, remaining_deck_size)
-            color_draw = hypergeometric_cumulative(1, target_turn, deck_color_sources_remaining, remaining_deck_size)
-            
     # Combined Access (conservative approximation, not a full joint probability calculation)
     combined_play = min(land_play, color_play)
     combined_draw = min(land_draw, color_draw)
@@ -800,20 +813,23 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
     # 5. Color-Aware Card Access by Curve Turn
     color_aware_chances = []
     card_access_timelines = []
+    modifier_adjusted_chances = []
     for spell in spells:
         name = spell["name"]
         mv = spell["mana_value"]
-        colors = spell["colors"]
-        required_color = colors[0] if colors else None
+        color_reqs = spell.get("color_requirements", {})
         
-        t0 = calculate_color_aware_access_at_turn(spell, mv, hand_lands, deck_lands_remaining, remaining_deck_size, lands, deck)
-        t1 = calculate_color_aware_access_at_turn(spell, mv + 1, hand_lands, deck_lands_remaining, remaining_deck_size, lands, deck)
-        t2 = calculate_color_aware_access_at_turn(spell, mv + 2, hand_lands, deck_lands_remaining, remaining_deck_size, lands, deck)
+        # Format requirements string (e.g. GG or R)
+        req_str = "".join(color * count for color, count in color_reqs.items())
+        
+        t0 = calculate_color_aware_access_at_turn(spell, mv, hand_lands, deck_lands_remaining, remaining_deck_size, lands, deck, castable_names, use_modifiers=False)
+        t1 = calculate_color_aware_access_at_turn(spell, mv + 1, hand_lands, deck_lands_remaining, remaining_deck_size, lands, deck, castable_names, use_modifiers=False)
+        t2 = calculate_color_aware_access_at_turn(spell, mv + 2, hand_lands, deck_lands_remaining, remaining_deck_size, lands, deck, castable_names, use_modifiers=False)
         
         color_aware_chances.append({
             "name": name,
             "mana_value": mv,
-            "required_color": required_color,
+            "required_color": req_str,
             "chance_enough_lands_by_curve_turn_on_play": t0["land_play"],
             "chance_enough_lands_by_curve_turn_on_draw": t0["land_draw"],
             "chance_required_color_by_curve_turn_on_play": t0["color_play"],
@@ -825,13 +841,27 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
         card_access_timelines.append({
             "name": name,
             "mana_value": mv,
-            "required_color": required_color,
+            "required_color": req_str,
             "on_curve_play": t0["combined_play"],
             "on_curve_draw": t0["combined_draw"],
             "plus_1_play": t1["combined_play"],
             "plus_1_draw": t1["combined_draw"],
             "plus_2_play": t2["combined_play"],
             "plus_2_draw": t2["combined_draw"]
+        })
+        
+        # Modifier adjusted access
+        m0 = calculate_color_aware_access_at_turn(spell, mv, hand_lands, deck_lands_remaining, remaining_deck_size, lands, deck, castable_names, use_modifiers=True)
+        modifier_adjusted_chances.append({
+            "name": name,
+            "mana_value": mv,
+            "required_color": req_str,
+            "chance_enough_lands_by_curve_turn_on_play": m0["land_play"],
+            "chance_enough_lands_by_curve_turn_on_draw": m0["land_draw"],
+            "chance_required_color_by_curve_turn_on_play": m0["color_play"],
+            "chance_required_color_by_curve_turn_on_draw": m0["color_draw"],
+            "chance_color_and_land_access_by_curve_turn_on_play": m0["combined_play"],
+            "chance_color_and_land_access_by_curve_turn_on_draw": m0["combined_draw"]
         })
             
     return {
@@ -845,7 +875,8 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
         "mana_modifiers": mana_modifiers,
         "layered_chances": layered_chances,
         "color_aware_chances": color_aware_chances,
-        "card_access_timelines": card_access_timelines
+        "card_access_timelines": card_access_timelines,
+        "modifier_adjusted_chances": modifier_adjusted_chances
     }
 
 def build_coaching_summary(features: dict, recommendation: str, hand_score: int) -> list:
