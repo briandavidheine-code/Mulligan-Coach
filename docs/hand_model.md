@@ -112,7 +112,20 @@ To properly evaluate these cards, the model should eventually extract metrics su
 
 ---
 
-## 6. Design Principle
+## 6. Model Assumptions and Limitations
+
+* **Play/draw timing:** Natural land-drop math assumes the player sees `turn - 1` draw steps on the play and `turn` draw steps on the draw.
+* **Generic land-count access:** This report checks whether you can reach enough total mana by the target turn. It ignores color requirements.
+* **Active modifiers:** Mana modifiers only improve access when they are castable with the current hand's available colors and mana.
+* **Llanowar Elves survival:** Modifier-adjusted card access assumes active `Llanowar Elves`-style mana creatures survive long enough to produce mana.
+* **Combined bottleneck estimate:** `Combined (bottleneck estimate)` is not a full joint probability. It reports the more limiting of land access and color access.
+* **Layered modifiers:** Layered mana access shows independent comparisons against natural draws, not one fully stacked cumulative model.
+* **Current modifier-adjusted scope:** The modifier-adjusted card access section currently models active `Llanowar Elves`-style mana creatures. Other modifier types are listed separately and may be modeled in future versions.
+* **Sample metadata:** The built-in card metadata is mock/test metadata for the sample deck, not a full Scryfall integration.
+
+---
+
+## 7. Design Principle
 
 To keep codebase complexity manageable, Mulligan Coach follows a strict development pattern:
 

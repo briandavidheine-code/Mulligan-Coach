@@ -209,6 +209,7 @@ def main():
                 
         if has_layers:
             print("\nLayered Mana Access (Adjusted Probabilities):")
+            print("Layers are shown as independent comparisons against natural draws, not as one fully stacked cumulative model.")
             for target in [3, 4, 5]:
                 t_chances = layered.get(target, {})
                 if (t_chances.get("creatures") or t_chances.get("draw") or 
@@ -233,8 +234,8 @@ def main():
                         f_mod = t_chances["filtering"]
                         print(f"  - Layer 4 (With {f_mod['card_name']}): Play {f_mod['play']}% | Draw {f_mod['draw']}%")
             
-        print("\nLand-Only Mana Access by Curve Turn:")
-        print("These probabilities only consider natural land draws. Mana modifiers like Llanowar Elves are listed separately and are not fully included yet.")
+        print("\nGeneric Land-Count Access by Curve Turn:")
+        print("These probabilities check whether you can reach enough total mana by the target turn. They ignore color requirements.")
         for spell in report["spell_castability_chances"]:
             status = "(Already castable)" if spell["already_castable"] else f"(Requires {spell['needed_lands']} more land{'s' if spell['needed_lands'] > 1 else ''})"
             print(f"- {spell['name']} (MV {spell['mana_value']}): Play {spell['chance_on_play']}% | Draw {spell['chance_on_draw']}% {status}")
@@ -257,6 +258,7 @@ def main():
                 
         print("\nModifier-Adjusted Card Access by Curve Turn:")
         print("Assumes Llanowar Elves survives.")
+        print("Currently this section models active Llanowar Elves-style mana creatures. Other modifier types are listed separately and may be modeled in future versions.")
         for spell in report["modifier_adjusted_chances"]:
             color_suffix = f" (requires: {spell['required_color']})" if spell['required_color'] else ""
             print(f"- {spell['name']} (MV {spell['mana_value']}){color_suffix}:")

@@ -70,3 +70,13 @@ The coach analyzes the 7 selected cards in your opening hand using the following
 ### 3. Mana Curve Concerns
 * **Expensive Spells**: Flags a risk if you have 3 or more spells in hand with a mana value of 4 or higher (e.g., `Volcanic Dragon` or `Colossal Dreadmaw`).
 * **No Early Action**: Flags a risk if you have no castable spells with a mana value of 2 or less.
+
+## Model Assumptions and Limitations
+
+* **Play/draw timing:** Natural land-drop math assumes the player sees `turn - 1` draw steps on the play and `turn` draw steps on the draw.
+* **Generic land-count access:** This report checks whether you can reach enough total mana by the target turn. It ignores color requirements.
+* **Active modifiers:** Mana modifiers only improve access when they are castable with the current hand's available colors and mana.
+* **Llanowar Elves survival:** Modifier-adjusted card access assumes active `Llanowar Elves`-style mana creatures survive long enough to produce mana.
+* **Combined bottleneck estimate:** `Combined (bottleneck estimate)` is not a full joint probability. It reports the more limiting of land access and color access.
+* **Layered modifiers:** Layered mana access shows independent comparisons against natural draws, not one fully stacked cumulative model.
+* **Sample metadata:** The built-in card metadata is mock/test metadata for the sample deck, not a full Scryfall integration.
