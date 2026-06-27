@@ -1,77 +1,103 @@
 # Mulligan Coach
 
-A beginner-friendly Magic: The Gathering Limited (40-card deck) opening hand evaluator command-line application written in Python.
+Mulligan Coach is a Python command-line tool for evaluating Magic: The Gathering Limited opening hands. It loads a 40-card sample deck, accepts a 7-card hand, and returns a keep/mulligan recommendation plus a hand math report for mana, colors, and curve access.
 
-## Overview
-Evaluating whether to keep or mulligan an opening hand is one of the most critical decisions in Magic: The Gathering. This tool guides beginners by analyzing their 7-card opening hands using rule-based Limited heuristics.
+## What Problem This Solves
 
-## Project Structure
-```
+Limited mulligan decisions are hard because a hand can look playable while hiding important risks: missing the third land, missing a color, having double-pip cards without enough sources, or relying on a mana creature that is not actually castable. Mulligan Coach makes those risks explicit so a player can understand why a hand is a keep, close keep, or mulligan.
+
+## Project Overview
+
+The project is intentionally small and transparent:
+
+```text
 mulligan-coach/
-│
-├── main.py                # Main CLI entry point
-├── README.md              # User documentation
-├── requirements.txt       # Project dependencies
-│
-├── data/
-│   └── sample_deck.txt    # 40-card sample deck list (Red-Green archetype)
-│
-├── skills/
-│   ├── parse_deck.py      # Parses deck list and houses minimal card metadata
-│   ├── evaluate_hand.py   # Opening hand evaluation heuristics
-│   └── probability.py     # Placeholder for future hypergeometric/Monte Carlo math
-│
-└── tests/
-    └── test_coach.py      # Suite of unit tests for parser and heuristics
+|-- main.py                  # CLI entry point and report printing
+|-- data/sample_deck.txt      # 40-card red-green sample deck
+|-- skills/parse_deck.py      # Deck parsing and sample card metadata
+|-- skills/evaluate_hand.py   # Hand features, recommendation logic, and math report
+|-- skills/probability.py     # Hypergeometric and percentile helpers
+|-- tests/test_coach.py       # Unit tests for parser, evaluator, and hand math
+|-- docs/hand_model.md        # More detailed model notes
 ```
 
-## Setup & Running the Application
+## How To Run The CLI
 
-### Prerequisites
-Make sure you have Python 3 installed.
+From the repository root:
 
-### Installation
-1. Clone or navigate to the repository directory.
-2. (Optional) Install development dependencies:
-   ```bash
-   py -3 -m pip install -r requirements.txt
-   ```
-
-### Run the CLI
-Start the application from the root folder:
 ```bash
 py -3 main.py
 ```
 
-### Run the Tests
-To run the automated tests:
-```bash
-py -3 -m unittest tests/test_coach.py
+The CLI prints the available cards, then asks for exactly seven cards. You can enter card names or the numbered menu options separated by commas.
+
+## Example Deck And Hand Input
+
+The included sample deck is `data/sample_deck.txt`:
+
+```text
+9 Forest
+8 Mountain
+4 Llanowar Elves
+3 Giant Growth
+3 Shock
+4 Goblin Piker
+3 Centaur Courser
+3 Volcanic Dragon
+3 Colossal Dreadmaw
 ```
 
----
+Example hand input by card name:
 
-## How the Evaluation Heuristics Work (Version 1)
+```text
+Forest, Mountain, Llanowar Elves, Goblin Piker, Giant Growth, Centaur Courser, Colossal Dreadmaw
+```
 
-The coach analyzes the 7 selected cards in your opening hand using the following simplified Magic: The Gathering Limited rules of thumb:
+Equivalent input can also use menu numbers, such as:
 
-### 1. Land Count Check
-* **0 Lands or 7 Lands**: Automatically recommended as **MULLIGAN** (unplayable hands).
-* **1 Land**: Recommended as **MULLIGAN** unless the hand includes at least one castable 1-mana play (e.g., `Llanowar Elves`), in which case it is evaluated as **CLOSE** (highly risky, but playable if you draw lands).
-* **5 Lands**: Evaluated as **CLOSE** (risk of flooding out) if you have castable spells to interact with the board, or **MULLIGAN** if your spells are uncastable/expensive.
-* **6 Lands**: Recommended as **MULLIGAN** unless you have a castable early play, in which case it is marked as **CLOSE** (highly flood-prone).
-* **2, 3, or 4 Lands**: The sweet spot for MTG Limited. Evaluated as **KEEP** or **CLOSE** based on the spell castability and mana curve.
+```text
+1, 1, 3, 5, 6, 7, 8
+```
 
-### 2. Color Availability & Castability
-* **Color Identity**: Matches the lands in your hand against the color requirements of the spells.
-* **Castable early plays**: Checks if you can cast any spell with a mana value (CMC) of 2 or less using the lands currently in your hand.
-* **Mana bottleneck**: Checks if you have the lands of the right colors but not enough total lands in hand to cast a given spell.
+## Example Output Summary
 
-### 3. Mana Curve Concerns
-* **Expensive Spells**: Flags a risk if you have 3 or more spells in hand with a mana value of 4 or higher (e.g., `Volcanic Dragon` or `Colossal Dreadmaw`).
-* **No Early Action**: Flags a risk if you have no castable spells with a mana value of 2 or less.
+For a functional 2-land hand with `Llanowar Elves`, the CLI reports a recommendation and supporting details like:
 
-## Model Assumptions and Limitations
+```text
+Recommendation: KEEP
+Keep Confidence:
+High
+Deck-relative percentile: 82.4%
+Hand Quality: Premium opener for this deck
+
+HAND MATH REPORT
+Lands in hand: 2
+Land Drop Probabilities (Natural Draws):
+- Hit 3rd land by Turn 3: Play ...% | Draw ...%
+
+Generic Land-Count Access by Curve Turn:
+These probabilities check whether you can reach enough total mana by the target turn. They ignore color requirements.
+
+Color-Aware Card Access by Curve Turn:
+* Combined (bottleneck estimate): reports the limiting access value.
+
+Card Access Timeline: On Curve / +1 / +2:
+Modifier-Adjusted Card Access by Curve Turn:
+```
+
+Percentiles and probabilities depend on the exact hand and deck state.
+
+## Key Features
+
+* **Natural land-drop probabilities:** Uses hypergeometric math to estimate hitting the 3rd, 4th, and 5th land drops on the play and on the draw.
+* **Color-aware card access:** Separates total land access from required color access for each spell.
+* **Colored pip requirements:** Supports single- and double-pip requirements such as `R`, `G`, `RR`, and `GG` through card metadata.
+* **Active/inactive mana modifiers:** Labels mana support cards as active only when they are actually castable from the current hand.
+* **Modifier-adjusted access:** Shows card access with active `Llanowar Elves`-style mana creatures included.
+* **On curve / +1 / +2 timeline:** Reports each spell's access on its curve turn, one turn late, and two turns late.
+* **Deck-relative percentile:** Compares the hand score against simulated opening hands from the same deck.
+
+## Model Assumptions And Limitations
 
 * **Play/draw timing:** Natural land-drop math assumes the player sees `turn - 1` draw steps on the play and `turn` draw steps on the draw.
 * **Generic land-count access:** This report checks whether you can reach enough total mana by the target turn. It ignores color requirements.
@@ -79,4 +105,15 @@ The coach analyzes the 7 selected cards in your opening hand using the following
 * **Llanowar Elves survival:** Modifier-adjusted card access assumes active `Llanowar Elves`-style mana creatures survive long enough to produce mana.
 * **Combined bottleneck estimate:** `Combined (bottleneck estimate)` is not a full joint probability. It reports the more limiting of land access and color access.
 * **Layered modifiers:** Layered mana access shows independent comparisons against natural draws, not one fully stacked cumulative model.
+* **Current modifier-adjusted scope:** Modifier-adjusted card access currently models active `Llanowar Elves`-style mana creatures. Other modifier types are listed separately and may be modeled in future versions.
 * **Sample metadata:** The built-in card metadata is mock/test metadata for the sample deck, not a full Scryfall integration.
+
+For deeper design notes, see `docs/hand_model.md`.
+
+## How To Run Tests
+
+Run the unit test suite from the repository root:
+
+```bash
+py -3 -m unittest tests/test_coach.py
+```
