@@ -425,25 +425,174 @@ def load_card_metadata(path=DEFAULT_METADATA_PATH) -> list:
     return rows
 
 
+COMBINED_METADATA_FIELDS = [
+    "mana_cost",
+    "display_cost",
+    "mana_value",
+    "colors",
+    "color_identity",
+    "type_line",
+    "oracle_text",
+    "rarity",
+    "set",
+    "collector_number",
+    "layout",
+    "is_land",
+    "is_creature",
+    "is_instant",
+    "is_sorcery",
+    "is_artifact",
+    "is_enchantment",
+    "is_spell",
+    "card_faces",
+    "parent_name",
+    "matched_face_name",
+]
+
+COMBINED_STATS_FIELDS = [
+    "ALSA",
+    "ATA",
+    "# GP",
+    "GP WR",
+    "# OH",
+    "OH WR",
+    "# GIH",
+    "GIH WR",
+    "# GNS",
+    "GNS WR",
+    "IIH",
+]
+
+
+def _metadata_aliases_for_row(row: dict, source_index: int) -> list:
+    aliases = []
+    parent_name = row.get("name")
+    parent_normalized = row.get("normalized_name") or normalize_card_name(parent_name)
+    base = dict(row)
+    base["normalized_name"] = parent_normalized
+    base["parent_name"] = parent_name
+    base["matched_face_name"] = None
+    base["_metadata_source_index"] = source_index
+    aliases.append(base)
+
+    for face in row.get("card_faces") or []:
+        face_name = face.get("name")
+        face_normalized = normalize_card_name(face_name)
+        if not face_normalized or face_normalized == parent_normalized:
+            continue
+
+        face_type_line = face.get("type_line") or row.get("type_line") or ""
+        face_flags = _type_flags(face_type_line)
+        face_mana_cost = face.get("mana_cost") if face.get("mana_cost") not in (None, "") else row.get("mana_cost")
+        alias = dict(row)
+        alias.update({
+            "name": face_name,
+            "normalized_name": face_normalized,
+            "parent_name": parent_name,
+            "matched_face_name": face_name,
+            "mana_cost": face_mana_cost or "",
+            "display_cost": display_mana_cost(face_mana_cost, is_land=face_flags["is_land"]),
+            "mana_value": row.get("mana_value"),
+            "colors": face.get("colors") or row.get("colors") or [],
+            "color_identity": row.get("color_identity") or [],
+            "type_line": face_type_line,
+            "oracle_text": face.get("oracle_text") or row.get("oracle_text") or "",
+            "_metadata_source_index": source_index,
+            **face_flags,
+        })
+        aliases.append(alias)
+
+    return aliases
+
+
+def _metadata_by_normalized_name(metadata_rows: list) -> tuple:
+    metadata_by_name = {}
+    duplicate_records = []
+    seen_duplicates = set()
+
+    for source_index, row in enumerate(metadata_rows):
+        for alias in _metadata_aliases_for_row(row, source_index):
+            normalized_name = alias.get("normalized_name")
+            if not normalized_name:
+                continue
+            if normalized_name in metadata_by_name:
+                if normalized_name not in seen_duplicates:
+                    existing = metadata_by_name[normalized_name]
+                    duplicate_records.append({
+                        "normalized_name": normalized_name,
+                        "name": existing.get("name"),
+                        "collector_number": existing.get("collector_number"),
+                        "layout": existing.get("layout"),
+                        "type_line": existing.get("type_line"),
+                    })
+                    seen_duplicates.add(normalized_name)
+                duplicate_records.append({
+                    "normalized_name": normalized_name,
+                    "name": alias.get("name"),
+                    "collector_number": alias.get("collector_number"),
+                    "layout": alias.get("layout"),
+                    "type_line": alias.get("type_line"),
+                })
+                continue
+            metadata_by_name[normalized_name] = alias
+
+    duplicate_names = sorted({record["normalized_name"] for record in duplicate_records})
+    return metadata_by_name, duplicate_names, duplicate_records
+
+
+def build_combined_card_record(normalized_name: str, stats: dict, metadata: dict) -> dict:
+    record = {
+        "name": metadata.get("name") or stats.get("Name") or stats.get("name"),
+        "normalized_name": normalized_name,
+    }
+
+    for field in COMBINED_METADATA_FIELDS:
+        record[field] = metadata.get(field)
+
+    for field in COMBINED_STATS_FIELDS:
+        record[field] = stats.get(field)
+
+    return record
+
+
+def build_top_combined_cards_preview(combined_cards: list, min_gih=MIN_GIH_SAMPLE_SIZE, limit=10) -> list:
+    eligible = [
+        card for card in combined_cards
+        if card.get("GIH WR") is not None and card.get("# GIH") is not None and card["# GIH"] >= min_gih
+    ]
+    return sorted(
+        eligible,
+        key=lambda card: (card["GIH WR"], card.get("name") or ""),
+        reverse=True,
+    )[:limit]
+
+
 def join_card_data(stats_rows: list, metadata_rows: list) -> dict:
-    """Join stat and metadata rows by normalized card name."""
+    """Join typed 17Lands stats with processed Scryfall metadata by normalized name or face name."""
     stats_by_name = {row["normalized_name"]: row for row in stats_rows if row.get("normalized_name")}
-    metadata_by_name = {row["normalized_name"]: row for row in metadata_rows if row.get("normalized_name")}
+    metadata_by_name, duplicate_metadata_names, duplicate_metadata_records = _metadata_by_normalized_name(metadata_rows)
 
     matched_names = sorted(set(stats_by_name) & set(metadata_by_name))
-    unmatched_stats = sorted(set(stats_by_name) - set(metadata_by_name))
-    unmatched_metadata = sorted(set(metadata_by_name) - set(stats_by_name))
+    stats_names = set(stats_by_name)
+    unmatched_stats = sorted(stats_names - set(metadata_by_name))
+    unmatched_metadata_indexes = []
+    for index, row in enumerate(metadata_rows):
+        alias_names = {
+            alias.get("normalized_name")
+            for alias in _metadata_aliases_for_row(row, index)
+            if alias.get("normalized_name")
+        }
+        if not alias_names & stats_names:
+            unmatched_metadata_indexes.append(index)
+    unmatched_metadata = sorted(
+        metadata_rows[index].get("normalized_name") or normalize_card_name(metadata_rows[index].get("name"))
+        for index in unmatched_metadata_indexes
+    )
 
-    combined = []
-    for normalized_name in matched_names:
-        metadata = metadata_by_name[normalized_name]
-        stats = stats_by_name[normalized_name]
-        combined.append({
-            "name": metadata.get("name") or stats.get("Name") or stats.get("name"),
-            "normalized_name": normalized_name,
-            "metadata": metadata,
-            "stats": stats,
-        })
+    combined = [
+        build_combined_card_record(normalized_name, stats_by_name[normalized_name], metadata_by_name[normalized_name])
+        for normalized_name in matched_names
+    ]
 
     return {
         "combined_cards": combined,
@@ -452,13 +601,117 @@ def join_card_data(stats_rows: list, metadata_rows: list) -> dict:
             "metadata_rows": len(metadata_rows),
             "matched_cards": len(combined),
             "unmatched_stats_rows": len(unmatched_stats),
-            "unmatched_metadata_rows": len(unmatched_metadata),
+            "unmatched_metadata_rows": len(unmatched_metadata_indexes),
+            "duplicate_metadata_names": len(duplicate_metadata_names),
+            "cards_with_gih_wr_and_metadata": sum(1 for card in combined if card.get("GIH WR") is not None),
             "unmatched_stats_names": unmatched_stats,
             "unmatched_metadata_names": unmatched_metadata,
+            "duplicate_metadata_normalized_names": duplicate_metadata_names,
+            "duplicate_metadata_records": duplicate_metadata_records,
         },
     }
 
 
+def _top_unmatched_stats_rows(stats_rows: list, unmatched_names: list, limit=20) -> list:
+    unmatched = set(unmatched_names)
+    rows = [
+        row for row in stats_rows
+        if row.get("normalized_name") in unmatched and row.get("# GIH") is not None and row["# GIH"] >= MIN_GIH_SAMPLE_SIZE
+    ]
+    return sorted(rows, key=lambda row: (row.get("GIH WR") is not None, row.get("GIH WR") or -1, row.get("# GIH") or 0), reverse=True)[:limit]
+
+
+def _unmatched_metadata_rows(metadata_rows: list, unmatched_names: list, limit=20) -> list:
+    unmatched = set(unmatched_names)
+    rows = [
+        row for row in metadata_rows
+        if (row.get("normalized_name") or normalize_card_name(row.get("name"))) in unmatched
+    ]
+    return rows[:limit]
+
+
+def _lookup_diagnostics(names: list, stats_rows: list, metadata_rows: list, combined_cards: list) -> list:
+    stats_by_name = {row.get("normalized_name"): row for row in stats_rows}
+    metadata_by_name, _, _ = _metadata_by_normalized_name(metadata_rows)
+    combined_by_name = {card.get("normalized_name"): card for card in combined_cards}
+    diagnostics = []
+    for name in names:
+        normalized = normalize_card_name(name)
+        stats = stats_by_name.get(normalized)
+        metadata = metadata_by_name.get(normalized)
+        combined = combined_by_name.get(normalized)
+        diagnostics.append({
+            "name": name,
+            "normalized_name": normalized,
+            "has_stats": stats is not None,
+            "has_metadata": metadata is not None,
+            "is_combined": combined is not None,
+            "stats_gih_wr": stats.get("GIH WR") if stats else None,
+            "stats_gih": stats.get("# GIH") if stats else None,
+            "metadata_name": metadata.get("name") if metadata else None,
+            "parent_name": metadata.get("parent_name") if metadata else None,
+            "matched_face_name": metadata.get("matched_face_name") if metadata else None,
+            "collector_number": metadata.get("collector_number") if metadata else None,
+            "layout": metadata.get("layout") if metadata else None,
+            "type_line": metadata.get("type_line") if metadata else None,
+        })
+    return diagnostics
+
+
+AUDIT_LOOKUP_NAMES = [
+    "Jennifer Walters",
+    "The Sensational She-Hulk",
+    "Bruce Banner",
+    "The Incredible Hulk",
+    "King T'Challa",
+    "Black Panther, Hope Enduring",
+    "Monica Rambeau",
+    "Photon, Living Light",
+    "Tony Stark",
+    "The Invincible Iron Man",
+]
+
+
+def build_combined_data_audit(stats_rows: list, metadata_rows: list, joined: dict) -> dict:
+    summary = joined["summary"]
+    return {
+        "top_unmatched_stats": _top_unmatched_stats_rows(stats_rows, summary["unmatched_stats_names"]),
+        "top_unmatched_metadata": _unmatched_metadata_rows(metadata_rows, summary["unmatched_metadata_names"]),
+        "duplicate_metadata_records": summary.get("duplicate_metadata_records", []),
+        "lookup_diagnostics": _lookup_diagnostics(AUDIT_LOOKUP_NAMES, stats_rows, metadata_rows, joined["combined_cards"]),
+    }
+
+
+def print_combined_data_audit(audit: dict) -> None:
+    print(f"Top 20 unmatched 17Lands stats rows (# GIH >= {MIN_GIH_SAMPLE_SIZE}):")
+    if not audit["top_unmatched_stats"]:
+        print("No unmatched high-sample stats rows")
+    for index, row in enumerate(audit["top_unmatched_stats"], start=1):
+        print(f"{index}. {row.get('Name')} - {row.get('GIH WR')}% GIH WR over {row.get('# GIH')} GIH")
+
+    print()
+    print("Top 20 unmatched processed metadata rows:")
+    if not audit["top_unmatched_metadata"]:
+        print("No unmatched metadata rows")
+    for index, row in enumerate(audit["top_unmatched_metadata"], start=1):
+        print(f"{index}. {row.get('name')} - {row.get('collector_number')} - {row.get('layout')} - {row.get('type_line')}")
+
+    print()
+    print("Duplicate metadata names:")
+    if not audit["duplicate_metadata_records"]:
+        print("No duplicate metadata names")
+    for record in audit["duplicate_metadata_records"][:40]:
+        print(f"- {record.get('name')} - {record.get('collector_number')} - {record.get('layout')} - {record.get('type_line')}")
+
+    print()
+    print("Specific lookup diagnostics:")
+    for item in audit["lookup_diagnostics"]:
+        print(
+            f"- {item['name']}: stats={item['has_stats']} metadata={item['has_metadata']} combined={item['is_combined']} "
+            f"GIH WR={item['stats_gih_wr']} # GIH={item['stats_gih']} metadata_name={item['metadata_name']} "
+            f"parent={item['parent_name']} face={item['matched_face_name']} collector={item['collector_number']} "
+            f"layout={item['layout']} type={item['type_line']}"
+        )
 def write_combined_cards(joined: dict, path=DEFAULT_OUTPUT_PATH) -> None:
     """Write combined card data to a local JSON file."""
     output_path = Path(path)
@@ -466,6 +719,27 @@ def write_combined_cards(joined: dict, path=DEFAULT_OUTPUT_PATH) -> None:
     with open(output_path, "w", encoding="utf-8") as json_file:
         json.dump(joined["combined_cards"], json_file, indent=2, sort_keys=True)
         json_file.write("\n")
+
+
+def print_combined_card_data_summary(summary: dict, preview_cards: list, output_path=DEFAULT_OUTPUT_PATH) -> None:
+    print(f"Loaded {summary['stat_rows']} stat rows")
+    print(f"Loaded {summary['metadata_rows']} processed metadata rows")
+    print(f"Wrote {str(output_path).replace('\\', '/')}")
+    print(f"Matched {summary['matched_cards']} cards")
+    print(f"Stats rows without metadata: {summary['unmatched_stats_rows']}")
+    print(f"Metadata rows without stats: {summary['unmatched_metadata_rows']}")
+    print(f"Duplicate metadata names: {summary['duplicate_metadata_names']}")
+    print(f"Cards with GIH WR and metadata: {summary['cards_with_gih_wr_and_metadata']}")
+    print()
+    print(f"Top combined cards by GIH WR (# GIH >= {MIN_GIH_SAMPLE_SIZE}):")
+    if not preview_cards:
+        print("No cards found")
+        return
+    for index, card in enumerate(preview_cards, start=1):
+        print(
+            f"{index}. {card.get('name')} - {card.get('display_cost')} - "
+            f"{card.get('type_line')} - {card.get('GIH WR')}% GIH WR over {card.get('# GIH')} GIH"
+        )
 
 
 def print_import_summary(summary: dict) -> None:
@@ -492,12 +766,39 @@ def import_local_card_data(
     return joined
 
 
+def combine_card_data(
+    stats_path=DEFAULT_STATS_PATH,
+    metadata_path=DEFAULT_PROCESSED_CARDS_PATH,
+    output_path=DEFAULT_OUTPUT_PATH,
+    print_summary=True,
+) -> dict:
+    stats_rows = load_card_stats(stats_path)
+    metadata_rows = load_card_metadata(metadata_path)
+    joined = join_card_data(stats_rows, metadata_rows)
+    write_combined_cards(joined, output_path)
+    preview_cards = build_top_combined_cards_preview(joined["combined_cards"])
+    if print_summary:
+        print_combined_card_data_summary(joined["summary"], preview_cards, output_path=output_path)
+    return {**joined, "preview_cards": preview_cards}
+
+def audit_combined_data(stats_path=DEFAULT_STATS_PATH, metadata_path=DEFAULT_PROCESSED_CARDS_PATH) -> dict:
+    stats_rows = load_card_stats(stats_path)
+    metadata_rows = load_card_metadata(metadata_path)
+    joined = join_card_data(stats_rows, metadata_rows)
+    audit = build_combined_data_audit(stats_rows, metadata_rows, joined)
+    print_combined_data_audit(audit)
+    return {"joined": joined, "audit": audit}
+
 def parse_args(args=None):
     parser = argparse.ArgumentParser(description="Local mulligan-coach data importer utilities")
     parser.add_argument("--fetch-scryfall", metavar="SET_CODE", help="Fetch Scryfall metadata for a set code, e.g. msh")
     parser.add_argument("--metadata-output", default=str(DEFAULT_METADATA_PATH), help="Path for fetched Scryfall metadata JSON")
     parser.add_argument("--process-metadata", action="store_true", help="Process Scryfall metadata into app-friendly card records")
+    parser.add_argument("--combine-card-data", action="store_true", help="Join 17Lands stats with processed metadata")
+    parser.add_argument("--audit-combined-data", action="store_true", help="Audit 17Lands and processed metadata join quality")
+    parser.add_argument("--stats-input", default=str(DEFAULT_STATS_PATH), help="Path to 17Lands card stats CSV")
     parser.add_argument("--processed-output", default=str(DEFAULT_PROCESSED_CARDS_PATH), help="Path for processed card metadata JSON")
+    parser.add_argument("--combined-output", default=str(DEFAULT_OUTPUT_PATH), help="Path for combined card database JSON")
     return parser.parse_args(args)
 
 
@@ -507,6 +808,10 @@ def main(args=None) -> int:
         import_scryfall_metadata(parsed.fetch_scryfall, output_path=Path(parsed.metadata_output))
     elif parsed.process_metadata:
         process_metadata_file(input_path=Path(parsed.metadata_output), output_path=Path(parsed.processed_output))
+    elif parsed.combine_card_data:
+        combine_card_data(stats_path=Path(parsed.stats_input), metadata_path=Path(parsed.processed_output), output_path=Path(parsed.combined_output))
+    elif parsed.audit_combined_data:
+        audit_combined_data(stats_path=Path(parsed.stats_input), metadata_path=Path(parsed.processed_output))
     else:
         summarize_card_stats()
     return 0

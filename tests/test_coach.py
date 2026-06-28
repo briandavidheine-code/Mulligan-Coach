@@ -821,63 +821,220 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertIn("Bottom cards by GIH WR (# GIH >= 1000):", output)
         self.assertIn("1. Worst Eligible - 45.0% GIH WR over 1300 GIH", output)
 
-    def test_import_card_data_joins_by_normalized_name(self):
-        """Local 17Lands-style stats and Scryfall-style metadata should join by normalized name."""
-        from card_data_importer import join_card_data, normalize_card_name
+    def _combined_stats_row(self, name, gih_wr=57.1, gih=1200):
+        from card_data_importer import normalize_card_name
 
-        stats_rows = [
-            {"Name": "Llanowar Elves", "GIH WR": 58.2, "normalized_name": normalize_card_name("Llanowar Elves")},
-            {"Name": "Only In Stats", "GIH WR": 50.0, "normalized_name": normalize_card_name("Only In Stats")},
-        ]
-        metadata_rows = [
-            {"name": "llanowar elves", "mana_cost": "{G}", "normalized_name": normalize_card_name("llanowar elves")},
-            {"name": "Only In Metadata", "mana_cost": "{1}{G}", "normalized_name": normalize_card_name("Only In Metadata")},
-        ]
+        return {
+            "Name": name,
+            "normalized_name": normalize_card_name(name),
+            "ALSA": 2.85,
+            "ATA": 3.70,
+            "# GP": 1500,
+            "GP WR": 51.2,
+            "# OH": 700,
+            "OH WR": 50.1,
+            "# GIH": gih,
+            "GIH WR": gih_wr,
+            "# GNS": 300,
+            "GNS WR": 48.4,
+            "IIH": 5.5,
+        }
+
+    def _combined_metadata_row(self, name, display_cost="1R", type_line="Instant"):
+        from card_data_importer import normalize_card_name
+
+        return {
+            "name": name,
+            "normalized_name": normalize_card_name(name),
+            "mana_cost": "{1}{R}" if display_cost == "1R" else "",
+            "display_cost": display_cost,
+            "mana_value": 2.0,
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "type_line": type_line,
+            "oracle_text": "Test text.",
+            "rarity": "common",
+            "set": "msh",
+            "collector_number": "101",
+            "layout": "normal",
+            "is_land": "Land" in type_line,
+            "is_creature": "Creature" in type_line,
+            "is_instant": "Instant" in type_line,
+            "is_sorcery": "Sorcery" in type_line,
+            "is_artifact": "Artifact" in type_line,
+            "is_enchantment": "Enchantment" in type_line,
+            "is_spell": "Land" not in type_line,
+        }
+
+    def test_combined_card_data_matches_by_normalized_name(self):
+        """Stats and metadata should join even when source casing differs."""
+        from card_data_importer import join_card_data
+
+        stats_rows = [self._combined_stats_row("Repulsor Blast")]
+        metadata_rows = [self._combined_metadata_row("repulsor blast")]
 
         joined = join_card_data(stats_rows, metadata_rows)
-        summary = joined["summary"]
 
-        self.assertEqual(summary["stat_rows"], 2)
-        self.assertEqual(summary["metadata_rows"], 2)
-        self.assertEqual(summary["matched_cards"], 1)
-        self.assertEqual(summary["unmatched_stats_rows"], 1)
-        self.assertEqual(summary["unmatched_metadata_rows"], 1)
-        self.assertEqual(joined["combined_cards"][0]["name"], "llanowar elves")
-        self.assertEqual(joined["combined_cards"][0]["stats"]["GIH WR"], 58.2)
+        self.assertEqual(joined["summary"]["matched_cards"], 1)
+        self.assertEqual(joined["combined_cards"][0]["normalized_name"], "repulsor blast")
 
-    def test_import_card_data_loads_writes_and_summarizes_local_files(self):
-        """The local import helper should load CSV/JSON, write combined JSON, and return a summary."""
-        import json
-        import shutil
-        from pathlib import Path
-        from card_data_importer import import_local_card_data
+    def test_combined_card_data_flattens_metadata_and_stats(self):
+        """Combined records should include app-friendly metadata and selected 17Lands stats."""
+        from card_data_importer import join_card_data
 
-        tmp_path = Path(".test_card_import_tmp")
-        if tmp_path.exists():
-            shutil.rmtree(tmp_path)
-        tmp_path.mkdir()
-        try:
-            stats_path = tmp_path / "card_stats.csv"
-            metadata_path = tmp_path / "card_metadata.json"
-            output_path = tmp_path / "combined_cards.json"
+        joined = join_card_data(
+            [self._combined_stats_row("Repulsor Blast")],
+            [self._combined_metadata_row("Repulsor Blast")],
+        )
+        card = joined["combined_cards"][0]
 
-            stats_path.write_text("Name,GIH WR,ALSA,ATA,# GIH\nShock,57.1%,2.85,3.70,1150\nStats Only,49.0%,8.0,9.0,20\n", encoding="utf-8")
-            metadata_path.write_text(json.dumps([
-                {"name": "shock", "mana_cost": "{R}", "colors": ["R"], "mana_value": 1, "type_line": "Instant"},
-                {"name": "Metadata Only", "mana_cost": "{2}{G}", "colors": ["G"], "mana_value": 3, "type_line": "Creature"},
-            ]), encoding="utf-8")
+        self.assertEqual(card["name"], "Repulsor Blast")
+        self.assertEqual(card["display_cost"], "1R")
+        self.assertEqual(card["type_line"], "Instant")
+        self.assertEqual(card["GIH WR"], 57.1)
+        self.assertEqual(card["# GIH"], 1200)
+        self.assertEqual(card["OH WR"], 50.1)
+        self.assertEqual(card["IIH"], 5.5)
+        self.assertNotIn("metadata", card)
+        self.assertNotIn("stats", card)
 
-            joined = import_local_card_data(stats_path, metadata_path, output_path, print_summary=False)
-            written = json.loads(output_path.read_text(encoding="utf-8"))
-        finally:
-            shutil.rmtree(tmp_path, ignore_errors=True)
+    def test_combined_card_data_reports_unmatched_stats_rows(self):
+        """Stats rows without matching processed metadata should be reported without crashing."""
+        from card_data_importer import join_card_data
+
+        joined = join_card_data(
+            [self._combined_stats_row("Repulsor Blast"), self._combined_stats_row("Stats Only")],
+            [self._combined_metadata_row("Repulsor Blast")],
+        )
 
         self.assertEqual(joined["summary"]["matched_cards"], 1)
         self.assertEqual(joined["summary"]["unmatched_stats_rows"], 1)
+        self.assertEqual(joined["summary"]["unmatched_stats_names"], ["stats only"])
+
+    def test_combined_card_data_reports_unmatched_metadata_rows(self):
+        """Metadata rows without matching stats should be reported without crashing."""
+        from card_data_importer import join_card_data
+
+        joined = join_card_data(
+            [self._combined_stats_row("Repulsor Blast")],
+            [self._combined_metadata_row("Repulsor Blast"), self._combined_metadata_row("Metadata Only")],
+        )
+
+        self.assertEqual(joined["summary"]["matched_cards"], 1)
         self.assertEqual(joined["summary"]["unmatched_metadata_rows"], 1)
-        self.assertEqual(written[0]["name"], "shock")
-        self.assertEqual(written[0]["stats"]["GIH WR"], 57.1)
-        self.assertEqual(written[0]["metadata"]["mana_cost"], "{R}")
+        self.assertEqual(joined["summary"]["unmatched_metadata_names"], ["metadata only"])
+
+    def test_combined_card_data_handles_duplicate_metadata_names_safely(self):
+        """Duplicate metadata names should choose the first stable record and report the duplicate."""
+        from card_data_importer import join_card_data
+
+        first = self._combined_metadata_row("Repulsor Blast", display_cost="1R")
+        duplicate = self._combined_metadata_row("repulsor blast", display_cost="2R", type_line="Sorcery")
+
+        joined = join_card_data([self._combined_stats_row("Repulsor Blast")], [first, duplicate])
+        card = joined["combined_cards"][0]
+
+        self.assertEqual(card["display_cost"], "1R")
+        self.assertEqual(card["type_line"], "Instant")
+        self.assertEqual(joined["summary"]["duplicate_metadata_names"], 1)
+        self.assertEqual(joined["summary"]["duplicate_metadata_normalized_names"], ["repulsor blast"])
+
+    def test_combined_card_data_matches_transform_face_names(self):
+        """Stats rows named for a card face should match parent Scryfall metadata."""
+        from card_data_importer import join_card_data
+
+        faces = [
+            {
+                "name": "Jennifer Walters",
+                "mana_cost": "{3}{G}",
+                "type_line": "Legendary Creature - Human Hero",
+                "oracle_text": "Front text.",
+            },
+            {
+                "name": "The Sensational She-Hulk",
+                "type_line": "Legendary Creature - Human Hero",
+                "oracle_text": "Back text.",
+            },
+        ]
+        metadata = self._combined_metadata_row("Jennifer Walters // The Sensational She-Hulk", display_cost="3G", type_line="Legendary Creature - Human Hero")
+        metadata["card_faces"] = faces
+        metadata["layout"] = "transform"
+
+        joined = join_card_data([self._combined_stats_row("Jennifer Walters", gih_wr=65.1, gih=2003)], [metadata])
+        card = joined["combined_cards"][0]
+
+        self.assertEqual(joined["summary"]["matched_cards"], 1)
+        self.assertEqual(card["name"], "Jennifer Walters")
+        self.assertEqual(card["parent_name"], "Jennifer Walters // The Sensational She-Hulk")
+        self.assertEqual(card["matched_face_name"], "Jennifer Walters")
+        self.assertEqual(card["card_faces"], faces)
+        self.assertEqual(card["GIH WR"], 65.1)
+
+    def test_combined_card_data_audit_lookup_reports_face_match(self):
+        """Audit diagnostics should show when a requested name matched by card face."""
+        from card_data_importer import AUDIT_LOOKUP_NAMES, build_combined_data_audit, join_card_data
+
+        original_names = list(AUDIT_LOOKUP_NAMES)
+        try:
+            AUDIT_LOOKUP_NAMES[:] = ["Jennifer Walters"]
+            faces = [{"name": "Jennifer Walters", "type_line": "Legendary Creature - Human Hero"}]
+            metadata = self._combined_metadata_row("Jennifer Walters // The Sensational She-Hulk", type_line="Legendary Creature - Human Hero")
+            metadata["card_faces"] = faces
+            joined = join_card_data([self._combined_stats_row("Jennifer Walters")], [metadata])
+            audit = build_combined_data_audit([self._combined_stats_row("Jennifer Walters")], [metadata], joined)
+        finally:
+            AUDIT_LOOKUP_NAMES[:] = original_names
+
+        item = audit["lookup_diagnostics"][0]
+        self.assertTrue(item["has_stats"])
+        self.assertTrue(item["has_metadata"])
+        self.assertTrue(item["is_combined"])
+        self.assertEqual(item["parent_name"], "Jennifer Walters // The Sensational She-Hulk")
+        self.assertEqual(item["matched_face_name"], "Jennifer Walters")
+    def test_combined_card_data_writes_output_to_provided_path(self):
+        """Combine helper should write combined_cards JSON to the caller-provided path."""
+        import json
+        import shutil
+        from pathlib import Path
+        from card_data_importer import combine_card_data
+
+        tmp_path = Path(".test_combined_cards_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        stats_path = tmp_path / "card_stats.csv"
+        metadata_path = tmp_path / "processed_cards.json"
+        output_path = tmp_path / "combined_cards.json"
+
+        stats_path.write_text("Name,ALSA,ATA,# GP,GP WR,# OH,OH WR,# GIH,GIH WR,# GNS,GNS WR,IIH\nRepulsor Blast,2.85,3.70,1500,51.2%,700,50.1%,1200,57.1%,300,48.4%,5.5pp\n", encoding="utf-8")
+        metadata_path.write_text(json.dumps([self._combined_metadata_row("Repulsor Blast")]), encoding="utf-8")
+
+        result = combine_card_data(stats_path=stats_path, metadata_path=metadata_path, output_path=output_path, print_summary=False)
+        written = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(result["summary"]["matched_cards"], 1)
+        self.assertEqual(written[0]["name"], "Repulsor Blast")
+        self.assertEqual(written[0]["GIH WR"], 57.1)
+
+    def test_combined_card_data_top_preview_filters_by_gih_sample_size(self):
+        """Top preview should rank by GIH WR after applying # GIH >= 1000."""
+        from card_data_importer import build_top_combined_cards_preview, join_card_data
+
+        stats_rows = [
+            self._combined_stats_row("Low Sample Bomb", gih_wr=99.0, gih=10),
+            self._combined_stats_row("Best Eligible", gih_wr=70.0, gih=1000),
+            self._combined_stats_row("Second Eligible", gih_wr=60.0, gih=1500),
+        ]
+        metadata_rows = [
+            self._combined_metadata_row("Low Sample Bomb"),
+            self._combined_metadata_row("Best Eligible"),
+            self._combined_metadata_row("Second Eligible"),
+        ]
+        joined = join_card_data(stats_rows, metadata_rows)
+        preview = build_top_combined_cards_preview(joined["combined_cards"], min_gih=1000, limit=10)
+
+        self.assertEqual([card["name"] for card in preview], ["Best Eligible", "Second Eligible"])
     def _sample_scryfall_page(self, data, has_more=False, next_page=None):
         page = {"object": "list", "data": data, "has_more": has_more}
         if next_page:
