@@ -2,6 +2,7 @@ import argparse
 import csv
 import json
 import re
+import sys
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -12,6 +13,8 @@ DEFAULT_METADATA_PATH = Path("data/card_metadata.json")
 DEFAULT_PROCESSED_CARDS_PATH = Path("data/processed_cards.json")
 DEFAULT_OUTPUT_PATH = Path("data/combined_cards.json")
 DEFAULT_TAGGED_CARDS_PATH = Path("data/tagged_cards.json")
+DEFAULT_TAGGED_WIDE_CSV_PATH = Path("data/tagged_cards_wide.csv")
+DEFAULT_TAGGED_BY_TAG_CSV_PATH = Path("data/tagged_cards_by_tag.csv")
 SCRYFALL_SEARCH_URL = "https://api.scryfall.com/cards/search"
 MIN_GIH_SAMPLE_SIZE = 1000
 
@@ -824,7 +827,7 @@ def detect_role_tags(card: dict) -> list:
         tags.append("basic_landcycler")
     if card.get("is_creature") and "{t}: add" in oracle_text:
         tags.append("mana_dork")
-    if card.get("is_artifact") and "{t}: add" in oracle_text:
+    if card.get("is_artifact") and not card.get("is_creature") and "{t}: add" in oracle_text:
         tags.append("mana_rock")
     if (
         "spend this mana only" in oracle_text
@@ -884,6 +887,94 @@ def _extract_line_containing(oracle_text: str, patterns: list):
     return None
 
 
+def _numeric_mana_value(card: dict):
+    try:
+        return float(card.get("mana_value"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _extract_produced_mana(raw_text: str, scope: str) -> list:
+    if scope in {"universal_any_color", "universal_variable"}:
+        return ["any_color"]
+    symbols = re.findall(r"\{([WUBRGC])\}", raw_text or "")
+    return symbols
+
+
+def _extract_mana_restrictions(raw_text: str) -> list:
+    restrictions = []
+    for sentence in re.split(r"(?<=[.!?])\s+", raw_text or ""):
+        folded = sentence.casefold()
+        if (
+            "can't be spent" in folded
+            or "spend this mana only" in folded
+            or "activate only if" in folded
+            or "if you control a basic land" in folded
+        ):
+            restrictions.append(sentence.strip())
+    return restrictions
+
+
+def _mana_ability_timing(card: dict, mana_value) -> str:
+    oracle_text = (card.get("oracle_text") or "").casefold()
+    if "enters tapped" in oracle_text:
+        return "enters_tapped"
+    if card.get("is_creature"):
+        return "summoning_sick_creature"
+    if card.get("is_artifact"):
+        return "immediate_noncreature_artifact"
+    if mana_value is not None and mana_value >= 4:
+        return "late_or_expensive"
+    return "unknown"
+
+
+def build_mana_ability_detail(card: dict, raw_text: str) -> dict:
+    oracle_text = (card.get("oracle_text") or "").casefold()
+    raw_text_folded = (raw_text or "").casefold()
+    mana_text = f"{raw_text_folded}\n{oracle_text}"
+
+    if "nonartifact spell" in mana_text:
+        scope = "artifact_only"
+    elif "activate abilities of creature sources" in mana_text:
+        scope = "creature_ability_only"
+    elif re.search(r"\badd x mana\b", mana_text) or "where x is" in mana_text:
+        scope = "universal_variable"
+    elif "spend this mana only" in mana_text or "activate only if" in mana_text or "if you control a basic land" in mana_text:
+        scope = "conditional_unknown"
+    elif "one mana of any color" in mana_text or "any one color" in mana_text:
+        scope = "universal_any_color"
+    elif re.search(r"\{C\}(?:\{C\})*", raw_text or ""):
+        scope = "colorless_only"
+    elif re.search(r"\{[WUBRG]\}", raw_text or ""):
+        scope = "color_specific"
+    else:
+        scope = "conditional_unknown"
+
+    mana_value = _numeric_mana_value(card)
+    timing = _mana_ability_timing(card, mana_value)
+    produces = _extract_produced_mana(raw_text, scope)
+    restrictions = _extract_mana_restrictions(raw_text)
+    early_mana_access = (
+        mana_value is not None
+        and mana_value <= 2
+        and timing != "enters_tapped"
+        and not restrictions
+        and scope in {"universal_any_color", "color_specific"}
+    )
+
+    detail = {
+        "raw_text": raw_text,
+        "scope": scope,
+        "timing": timing,
+        "early_mana_access": early_mana_access,
+    }
+    if produces:
+        detail["produces"] = produces
+    if restrictions:
+        detail["restrictions"] = restrictions
+    return detail
+
+
 def build_role_details(card: dict, role_tags: list) -> dict:
     oracle_text = card.get("oracle_text") or ""
     details = {}
@@ -896,7 +987,7 @@ def build_role_details(card: dict, role_tags: list) -> dict:
     if "mana_dork" in role_tags or "mana_rock" in role_tags:
         raw_text = _extract_line_containing(oracle_text, ["{t}: add"])
         if raw_text:
-            details["mana_ability"] = {"raw_text": raw_text}
+            details["mana_ability"] = build_mana_ability_detail(card, raw_text)
 
     if "conditional_mana_source" in role_tags:
         raw_text = _extract_line_containing(oracle_text, ["spend this mana only", "activate only if", "if you control a basic land"])
@@ -906,11 +997,12 @@ def build_role_details(card: dict, role_tags: list) -> dict:
     return details
 
 
-def opening_hand_relevance(role_tags: list):
+def opening_hand_relevance(role_tags: list, role_details: dict | None = None):
     tags = set(role_tags)
+    mana_ability = (role_details or {}).get("mana_ability", {})
     if "opening_hand_special" in tags:
         return "direct"
-    if tags & {"basic_landcycler", "mana_dork", "mana_rock", "tutor_land", "extra_land_or_ramp"}:
+    if "basic_landcycler" in tags or mana_ability.get("early_mana_access"):
         return "mana_access"
     if tags & {"card_draw", "rummage_or_loot", "surveil_or_scry"}:
         return "smoothing"
@@ -926,7 +1018,7 @@ def tag_card_roles(cards: list) -> list:
         role_tags = detect_role_tags(card)
         tagged["role_tags"] = role_tags
         tagged["role_details"] = build_role_details(card, role_tags)
-        relevance = opening_hand_relevance(role_tags)
+        relevance = opening_hand_relevance(role_tags, tagged["role_details"])
         if relevance:
             tagged["opening_hand_relevance"] = relevance
         else:
@@ -1008,6 +1100,117 @@ def tag_card_roles_file(
         print_role_tag_summary(summary)
     return {"cards": tagged_cards, "summary": summary}
 
+TAGGED_CSV_BASE_COLUMNS = [
+    "name",
+    "display_cost",
+    "mana_value",
+    "type_line",
+    "rarity",
+    "GIH WR",
+    "# GIH",
+    "OH WR",
+    "IIH",
+    "opening_hand_relevance",
+    "role_tags",
+]
+
+TAGGED_CSV_TAG_COLUMNS = [f"tag_{tag}" for tag in ROLE_TAGS]
+TAGGED_WIDE_CSV_COLUMNS = TAGGED_CSV_BASE_COLUMNS + TAGGED_CSV_TAG_COLUMNS + ["basic_landcycling_cost"]
+TAGGED_BY_TAG_CSV_COLUMNS = [
+    "role_tag",
+    "name",
+    "display_cost",
+    "mana_value",
+    "type_line",
+    "rarity",
+    "GIH WR",
+    "# GIH",
+    "OH WR",
+    "IIH",
+    "opening_hand_relevance",
+    "basic_landcycling_cost",
+]
+
+
+def _basic_landcycling_cost(card: dict):
+    return card.get("role_details", {}).get("basic_landcycling", {}).get("cost", "")
+
+
+def tagged_card_to_wide_csv_row(card: dict) -> dict:
+    role_tags = card.get("role_tags") or []
+    role_tag_set = set(role_tags)
+    row = {}
+    for column in TAGGED_CSV_BASE_COLUMNS:
+        value = card.get(column)
+        if column == "role_tags":
+            value = ", ".join(role_tags)
+        row[column] = "" if value is None else value
+
+    for tag in ROLE_TAGS:
+        row[f"tag_{tag}"] = "TRUE" if tag in role_tag_set else "FALSE"
+
+    row["basic_landcycling_cost"] = _basic_landcycling_cost(card)
+    return row
+
+
+def tagged_card_to_by_tag_csv_rows(card: dict) -> list:
+    rows = []
+    for role_tag in card.get("role_tags") or []:
+        row = {"role_tag": role_tag}
+        for column in TAGGED_BY_TAG_CSV_COLUMNS:
+            if column == "role_tag":
+                continue
+            if column == "basic_landcycling_cost":
+                value = _basic_landcycling_cost(card)
+            else:
+                value = card.get(column)
+            row[column] = "" if value is None else value
+        rows.append(row)
+    return rows
+
+
+def write_csv_rows(path, fieldnames, rows) -> None:
+    output_path = Path(path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+
+def export_tagged_cards_csv(
+    input_path=DEFAULT_TAGGED_CARDS_PATH,
+    wide_output_path=DEFAULT_TAGGED_WIDE_CSV_PATH,
+    by_tag_output_path=DEFAULT_TAGGED_BY_TAG_CSV_PATH,
+    print_summary=True,
+) -> dict:
+    cards = load_combined_cards(input_path)
+    wide_rows = [tagged_card_to_wide_csv_row(card) for card in cards]
+    by_tag_rows = [row for card in cards for row in tagged_card_to_by_tag_csv_rows(card)]
+
+    write_csv_rows(wide_output_path, TAGGED_WIDE_CSV_COLUMNS, wide_rows)
+    write_csv_rows(by_tag_output_path, TAGGED_BY_TAG_CSV_COLUMNS, by_tag_rows)
+
+    summary = {
+        "loaded_cards": len(cards),
+        "wide_output_path": str(wide_output_path).replace("\\", "/"),
+        "by_tag_output_path": str(by_tag_output_path).replace("\\", "/"),
+        "wide_rows": len(wide_rows),
+        "by_tag_rows": len(by_tag_rows),
+        "wide_columns": len(TAGGED_WIDE_CSV_COLUMNS),
+        "by_tag_columns": len(TAGGED_BY_TAG_CSV_COLUMNS),
+    }
+    if print_summary:
+        print(f"Loaded {summary['loaded_cards']} tagged cards")
+        print(f"Wrote {summary['wide_output_path']}")
+        print(f"Wrote {summary['by_tag_output_path']}")
+        print(f"Wide CSV rows: {summary['wide_rows']}")
+        print(f"By-tag CSV rows: {summary['by_tag_rows']}")
+        print(f"Wide CSV columns: {summary['wide_columns']}")
+        print(f"By-tag CSV columns: {summary['by_tag_columns']}")
+    return summary
+
 def load_combined_cards(path=DEFAULT_OUTPUT_PATH) -> list:
     with open(path, encoding="utf-8") as json_file:
         return json.load(json_file)
@@ -1080,14 +1283,23 @@ def parse_args(args=None):
     parser.add_argument("--audit-combined-data", action="store_true", help="Audit 17Lands and processed metadata join quality")
     parser.add_argument("--lookup-card", metavar="CARD_NAME", help="Look up a card in the combined card database")
     parser.add_argument("--tag-card-roles", action="store_true", help="Tag combined cards with conservative role labels")
+    parser.add_argument("--export-tagged-csv", action="store_true", help="Export tagged card data to a human-friendly CSV")
     parser.add_argument("--tagged-output", default=str(DEFAULT_TAGGED_CARDS_PATH), help="Path for role-tagged card database JSON")
+    parser.add_argument("--tagged-wide-csv-output", default=str(DEFAULT_TAGGED_WIDE_CSV_PATH), help="Path for tagged wide CSV export")
+    parser.add_argument("--tagged-by-tag-csv-output", default=str(DEFAULT_TAGGED_BY_TAG_CSV_PATH), help="Path for tagged by-tag CSV export")
     parser.add_argument("--stats-input", default=str(DEFAULT_STATS_PATH), help="Path to 17Lands card stats CSV")
     parser.add_argument("--processed-output", default=str(DEFAULT_PROCESSED_CARDS_PATH), help="Path for processed card metadata JSON")
     parser.add_argument("--combined-output", default=str(DEFAULT_OUTPUT_PATH), help="Path for combined card database JSON")
     return parser.parse_args(args)
 
 
+def _configure_stdout() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(args=None) -> int:
+    _configure_stdout()
     parsed = parse_args(args)
     if parsed.fetch_scryfall:
         import_scryfall_metadata(parsed.fetch_scryfall, output_path=Path(parsed.metadata_output))
@@ -1101,6 +1313,8 @@ def main(args=None) -> int:
         lookup_card(parsed.lookup_card, combined_path=Path(parsed.combined_output))
     elif parsed.tag_card_roles:
         tag_card_roles_file(input_path=Path(parsed.combined_output), output_path=Path(parsed.tagged_output))
+    elif parsed.export_tagged_csv:
+        export_tagged_cards_csv(input_path=Path(parsed.tagged_output), wide_output_path=Path(parsed.tagged_wide_csv_output), by_tag_output_path=Path(parsed.tagged_by_tag_csv_output))
     else:
         summarize_card_stats()
     return 0

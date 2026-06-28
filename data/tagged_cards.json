@@ -689,13 +689,21 @@
     "matched_face_name": null,
     "name": "Arc Reactor",
     "normalized_name": "arc reactor",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "context",
     "oracle_text": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nThis artifact enters tapped.\n{T}: Add {C}{C}{C}.",
     "parent_name": "Arc Reactor",
     "rarity": "rare",
     "role_details": {
       "mana_ability": {
-        "raw_text": "{T}: Add {C}{C}{C}."
+        "early_mana_access": false,
+        "produces": [
+          "C",
+          "C",
+          "C"
+        ],
+        "raw_text": "{T}: Add {C}{C}{C}.",
+        "scope": "colorless_only",
+        "timing": "enters_tapped"
       }
     },
     "role_tags": [
@@ -2895,13 +2903,19 @@
     "matched_face_name": null,
     "name": "Dependable Quinjet",
     "normalized_name": "dependable quinjet",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "context",
     "oracle_text": "Flying\n{T}: Add one mana of any color.\nCrew 4 (Tap any number of creatures you control with total power 4 or more: This Vehicle becomes an artifact creature until end of turn.)",
     "parent_name": "Dependable Quinjet",
     "rarity": "common",
     "role_details": {
       "mana_ability": {
-        "raw_text": "{T}: Add one mana of any color."
+        "early_mana_access": false,
+        "produces": [
+          "any_color"
+        ],
+        "raw_text": "{T}: Add one mana of any color.",
+        "scope": "universal_any_color",
+        "timing": "immediate_noncreature_artifact"
       }
     },
     "role_tags": [
@@ -2990,13 +3004,19 @@
     "matched_face_name": null,
     "name": "Doc Samson, Super Psychiatrist",
     "normalized_name": "doc samson super psychiatrist",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "context",
     "oracle_text": "If you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead.\n{T}: Add X mana of any one color, where X is Doc Samson's power.",
     "parent_name": "Doc Samson, Super Psychiatrist",
     "rarity": "uncommon",
     "role_details": {
       "mana_ability": {
-        "raw_text": "{T}: Add X mana of any one color, where X is Doc Samson's power."
+        "early_mana_access": false,
+        "produces": [
+          "any_color"
+        ],
+        "raw_text": "{T}: Add X mana of any one color, where X is Doc Samson's power.",
+        "scope": "universal_variable",
+        "timing": "summoning_sick_creature"
       }
     },
     "role_tags": [
@@ -3944,7 +3964,7 @@
     "matched_face_name": null,
     "name": "H.E.R.B.I.E. Scout Unit",
     "normalized_name": "h e r b i e scout unit",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "smoothing",
     "oracle_text": "Flying\nWhen this creature enters, draw a card, then you may put a land card from your hand onto the battlefield tapped.",
     "parent_name": "H.E.R.B.I.E. Scout Unit",
     "rarity": "common",
@@ -4854,18 +4874,26 @@
     "matched_face_name": null,
     "name": "Hydraulic Helper",
     "normalized_name": "hydraulic helper",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "context",
     "oracle_text": "Defender\n{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.",
     "parent_name": "Hydraulic Helper",
     "rarity": "common",
     "role_details": {
       "mana_ability": {
-        "raw_text": "{T}: Add {U}. This mana can't be spent to cast a nonartifact spell."
+        "early_mana_access": false,
+        "produces": [
+          "U"
+        ],
+        "raw_text": "{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.",
+        "restrictions": [
+          "This mana can't be spent to cast a nonartifact spell."
+        ],
+        "scope": "artifact_only",
+        "timing": "summoning_sick_creature"
       }
     },
     "role_tags": [
-      "mana_dork",
-      "mana_rock"
+      "mana_dork"
     ],
     "set": "msh",
     "type_line": "Artifact Creature \u2014 Robot"
@@ -5429,7 +5457,7 @@
     "matched_face_name": null,
     "name": "Ka-Zar of the Savage Land",
     "normalized_name": "ka zar of the savage land",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "context",
     "oracle_text": "You may look at the top card of your library any time.\nYou may play lands from the top of your library.\nWhen Ka-Zar enters, create Zabu, a legendary 2/2 green Cat creature token with \"Landfall \u2014 Whenever a land you control enters, put a +1/+1 counter on Zabu.\"",
     "parent_name": "Ka-Zar of the Savage Land",
     "rarity": "uncommon",
@@ -6627,7 +6655,7 @@
     "matched_face_name": null,
     "name": "Mole Man, Moloid Master",
     "normalized_name": "mole man moloid master",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "context",
     "oracle_text": "You may play lands from your graveyard.\nLandfall \u2014 Whenever a land you control enters, create a 1/1 green Minion creature token named Moloid with \"Whenever this token attacks, you may mill a card.\"",
     "parent_name": "Mole Man, Moloid Master",
     "rarity": "rare",
@@ -8689,7 +8717,7 @@
     "matched_face_name": null,
     "name": "Shang-Chi, Master of Kung Fu",
     "normalized_name": "shang chi master of kung fu",
-    "opening_hand_relevance": "mana_access",
+    "opening_hand_relevance": "context",
     "oracle_text": "You may activate abilities of creatures you control as though those creatures had haste.\n{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources.",
     "parent_name": "Shang-Chi, Master of Kung Fu",
     "rarity": "mythic",
@@ -8698,7 +8726,13 @@
         "raw_text": "{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources."
       },
       "mana_ability": {
-        "raw_text": "{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources."
+        "early_mana_access": false,
+        "raw_text": "{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources.",
+        "restrictions": [
+          "Spend this mana only to activate abilities of creature sources."
+        ],
+        "scope": "creature_ability_only",
+        "timing": "summoning_sick_creature"
       }
     },
     "role_tags": [
@@ -10091,7 +10125,13 @@
     "rarity": "mythic",
     "role_details": {
       "mana_ability": {
-        "raw_text": "{T}: Add {W}."
+        "early_mana_access": true,
+        "produces": [
+          "W"
+        ],
+        "raw_text": "{T}: Add {W}.",
+        "scope": "color_specific",
+        "timing": "immediate_noncreature_artifact"
       }
     },
     "role_tags": [
@@ -11263,7 +11303,13 @@
     "rarity": "common",
     "role_details": {
       "mana_ability": {
-        "raw_text": "{T}: Add one mana of any color."
+        "early_mana_access": true,
+        "produces": [
+          "any_color"
+        ],
+        "raw_text": "{T}: Add one mana of any color.",
+        "scope": "universal_any_color",
+        "timing": "summoning_sick_creature"
       }
     },
     "role_tags": [

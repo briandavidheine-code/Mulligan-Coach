@@ -1080,7 +1080,7 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertIn("IIH: 8.4", output)
         self.assertIn("oracle_text: Test oracle text.", output)
 
-    def _role_card(self, oracle_text="", type_line="Instant", is_creature=False, is_artifact=False, name="Role Card"):
+    def _role_card(self, oracle_text="", type_line="Instant", is_creature=False, is_artifact=False, name="Role Card", mana_value=2):
         return {
             "name": name,
             "normalized_name": name.casefold(),
@@ -1089,7 +1089,7 @@ class TestMulliganCoach(unittest.TestCase):
             "is_creature": is_creature,
             "is_artifact": is_artifact,
             "display_cost": "1G",
-            "mana_value": 2,
+            "mana_value": mana_value,
             "colors": ["G"],
             "rarity": "common",
         }
@@ -1138,7 +1138,110 @@ class TestMulliganCoach(unittest.TestCase):
         conditional_card = tag_card_roles([self._role_card("{T}: Add {R}. Spend this mana only to cast artifact spells.")])[0]
 
         self.assertEqual(mana_card["role_details"]["mana_ability"]["raw_text"], "{T}: Add {G}.")
+        self.assertEqual(mana_card["role_details"]["mana_ability"]["scope"], "color_specific")
+        self.assertTrue(mana_card["role_details"]["mana_ability"]["early_mana_access"])
         self.assertEqual(conditional_card["role_details"]["conditional_mana"]["raw_text"], "{T}: Add {R}. Spend this mana only to cast artifact spells.")
+
+    def test_role_tags_universal_mana_source_is_early_mana_access(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add one mana of any color.", type_line="Creature - Alien Spy", is_creature=True, name="Undercover Skrull")])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["scope"], "universal_any_color")
+        self.assertTrue(mana_ability["early_mana_access"])
+        self.assertEqual(tagged["opening_hand_relevance"], "mana_access")
+
+    def test_role_tags_artifact_only_mana_is_context(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.", type_line="Artifact Creature - Robot", is_creature=True, is_artifact=True, name="Hydraulic Helper")])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["scope"], "artifact_only")
+        self.assertFalse(mana_ability["early_mana_access"])
+        self.assertEqual(tagged["opening_hand_relevance"], "context")
+
+    def test_role_tags_creature_ability_only_mana_is_context(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources.", type_line="Legendary Creature - Human Hero", is_creature=True, name="Shang-Chi, Master of Kung Fu")])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["scope"], "creature_ability_only")
+        self.assertFalse(mana_ability["early_mana_access"])
+        self.assertEqual(tagged["opening_hand_relevance"], "context")
+
+    def test_role_tags_expensive_variable_mana_is_not_early_mana_access(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add X mana of any one color, where X is Doc Samson's power.", type_line="Legendary Creature - Human Hero", is_creature=True, name="Doc Samson, Super Psychiatrist", mana_value=5)])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["scope"], "universal_variable")
+        self.assertFalse(mana_ability["early_mana_access"])
+        self.assertEqual(tagged["opening_hand_relevance"], "context")
+
+    def test_role_tags_creature_mana_source_timing_is_summoning_sick(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add {W}.", type_line="Creature - Human", is_creature=True)])[0]
+
+        self.assertEqual(tagged["role_details"]["mana_ability"]["timing"], "summoning_sick_creature")
+
+    def test_role_tags_noncreature_artifact_timing_is_immediate(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add {W}.", type_line="Artifact", is_artifact=True, mana_value=2)])[0]
+
+        self.assertEqual(tagged["role_details"]["mana_ability"]["timing"], "immediate_noncreature_artifact")
+
+    def test_role_tags_enters_tapped_artifact_timing(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("This artifact enters tapped.\n{T}: Add {C}.", type_line="Artifact", is_artifact=True, mana_value=2)])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["timing"], "enters_tapped")
+        self.assertEqual(mana_ability["scope"], "colorless_only")
+        self.assertFalse(mana_ability["early_mana_access"])
+
+    def test_role_tags_colorless_mana_scope(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add {C}{C}{C}.", type_line="Artifact", is_artifact=True)])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["scope"], "colorless_only")
+        self.assertEqual(mana_ability["produces"], ["C", "C", "C"])
+
+    def test_role_tags_single_color_mana_scope_and_produces(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add {W}.", type_line="Artifact", is_artifact=True)])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["scope"], "color_specific")
+        self.assertEqual(mana_ability["produces"], ["W"])
+
+    def test_role_tags_artifact_creature_mana_source_is_not_mana_rock(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("{T}: Add {U}.", type_line="Artifact Creature - Robot", is_creature=True, is_artifact=True))
+
+        self.assertIn("mana_dork", tags)
+        self.assertNotIn("mana_rock", tags)
+
+    def test_role_tags_mind_stone_style_artifact_is_early_mana_access(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{T}: Add {W}.", type_line="Artifact", is_artifact=True, name="The Mind Stone", mana_value=2)])[0]
+
+        mana_ability = tagged["role_details"]["mana_ability"]
+        self.assertEqual(mana_ability["scope"], "color_specific")
+        self.assertEqual(mana_ability["timing"], "immediate_noncreature_artifact")
+        self.assertTrue(mana_ability["early_mana_access"])
+        self.assertEqual(tagged["opening_hand_relevance"], "mana_access")
 
     def test_role_tags_detect_mana_dork(self):
         from card_data_importer import detect_role_tags
@@ -1236,6 +1339,8 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(written[0]["opening_hand_relevance"], "mana_access")
         self.assertIn("mana_dork", written[1]["role_tags"])
         self.assertEqual(written[1]["role_details"]["mana_ability"]["raw_text"], "{T}: Add {G}.")
+        self.assertEqual(written[1]["role_details"]["mana_ability"]["scope"], "color_specific")
+        self.assertTrue(written[1]["role_details"]["mana_ability"]["early_mana_access"])
 
     def test_lookup_card_shows_role_tags_when_present(self):
         import json
@@ -1264,17 +1369,108 @@ class TestMulliganCoach(unittest.TestCase):
                 "IIH": 3.0,
                 "oracle_text": "{T}: Add {C}.",
                 "role_tags": ["mana_rock"],
-                "role_details": {"mana_ability": {"raw_text": "{T}: Add {C}."}},
-                "opening_hand_relevance": "mana_access",
+                "role_details": {"mana_ability": {"raw_text": "{T}: Add {C}.", "scope": "colorless_only", "timing": "immediate_noncreature_artifact", "early_mana_access": False, "produces": ["C"]}},
+                "opening_hand_relevance": "context",
             }
         ]), encoding="utf-8")
 
         output = self._capture_output(lookup_card, "Arc Reactor", tagged_path)
 
         self.assertIn("role_tags: mana_rock", output)
-        self.assertIn("role_details: {\"mana_ability\": {\"raw_text\": \"{T}: Add {C}.\"}}", output)
-        self.assertIn("opening_hand_relevance: mana_access", output)
+        self.assertIn("role_details: {\"mana_ability\": {\"early_mana_access\": false, \"produces\": [\"C\"], \"raw_text\": \"{T}: Add {C}.\", \"scope\": \"colorless_only\", \"timing\": \"immediate_noncreature_artifact\"}}", output)
+        self.assertIn("opening_hand_relevance: context", output)
 
+    def _tagged_csv_fixture(self):
+        return [
+            {
+                "name": "Savage Land Dinosaur",
+                "display_cost": "4GG",
+                "mana_value": 6,
+                "type_line": "Creature - Dinosaur",
+                "rarity": "common",
+                "GIH WR": 54.9,
+                "# GIH": 13236,
+                "OH WR": 52.9,
+                "IIH": -0.5,
+                "opening_hand_relevance": "mana_access",
+                "role_tags": ["basic_landcycler", "tutor_land"],
+                "role_details": {"basic_landcycling": {"cost": 2}},
+            },
+            {
+                "name": "Plain Creature",
+                "display_cost": "2G",
+                "mana_value": 3,
+                "type_line": "Creature",
+                "rarity": "common",
+                "role_tags": [],
+                "role_details": {},
+            },
+        ]
+
+    def _write_tagged_csv_fixture(self, cards=None):
+        import json
+        import shutil
+        from pathlib import Path
+
+        tmp_path = Path(".test_tagged_csv_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        input_path = tmp_path / "tagged_cards.json"
+        wide_path = tmp_path / "tagged_cards_wide.csv"
+        by_tag_path = tmp_path / "tagged_cards_by_tag.csv"
+        input_path.write_text(json.dumps(cards or self._tagged_csv_fixture()), encoding="utf-8")
+        return input_path, wide_path, by_tag_path
+
+    def test_export_tagged_csv_wide_writes_true_false_columns(self):
+        import csv
+        from card_data_importer import TAGGED_WIDE_CSV_COLUMNS, export_tagged_cards_csv
+
+        input_path, wide_path, by_tag_path = self._write_tagged_csv_fixture()
+
+        summary = export_tagged_cards_csv(input_path=input_path, wide_output_path=wide_path, by_tag_output_path=by_tag_path, print_summary=False)
+        with open(wide_path, newline="", encoding="utf-8") as csv_file:
+            rows = list(csv.DictReader(csv_file))
+
+        self.assertEqual(summary["loaded_cards"], 2)
+        self.assertEqual(rows[0].keys(), dict.fromkeys(TAGGED_WIDE_CSV_COLUMNS).keys())
+        self.assertEqual(rows[0]["tag_basic_landcycler"], "TRUE")
+        self.assertEqual(rows[0]["tag_tutor_land"], "TRUE")
+        self.assertEqual(rows[0]["tag_mana_dork"], "FALSE")
+        self.assertEqual(rows[1]["tag_basic_landcycler"], "FALSE")
+
+    def test_export_tagged_csv_wide_basic_landcycling_cost(self):
+        from card_data_importer import tagged_card_to_wide_csv_row
+
+        with_cost = tagged_card_to_wide_csv_row(self._tagged_csv_fixture()[0])
+        without_cost = tagged_card_to_wide_csv_row(self._tagged_csv_fixture()[1])
+
+        self.assertEqual(with_cost["basic_landcycling_cost"], 2)
+        self.assertEqual(without_cost["basic_landcycling_cost"], "")
+
+    def test_export_tagged_csv_by_tag_writes_one_row_per_card_tag_pair(self):
+        import csv
+        from card_data_importer import TAGGED_BY_TAG_CSV_COLUMNS, export_tagged_cards_csv
+
+        input_path, wide_path, by_tag_path = self._write_tagged_csv_fixture()
+
+        summary = export_tagged_cards_csv(input_path=input_path, wide_output_path=wide_path, by_tag_output_path=by_tag_path, print_summary=False)
+        with open(by_tag_path, newline="", encoding="utf-8") as csv_file:
+            rows = list(csv.DictReader(csv_file))
+
+        self.assertEqual(summary["by_tag_rows"], 2)
+        self.assertEqual(rows[0].keys(), dict.fromkeys(TAGGED_BY_TAG_CSV_COLUMNS).keys())
+        self.assertEqual([row["role_tag"] for row in rows], ["basic_landcycler", "tutor_land"])
+        self.assertEqual([row["name"] for row in rows], ["Savage Land Dinosaur", "Savage Land Dinosaur"])
+        self.assertEqual(rows[0]["basic_landcycling_cost"], "2")
+
+    def test_export_tagged_csv_by_tag_omits_cards_with_no_tags(self):
+        from card_data_importer import tagged_card_to_by_tag_csv_rows
+
+        rows = tagged_card_to_by_tag_csv_rows(self._tagged_csv_fixture()[1])
+
+        self.assertEqual(rows, [])
     def _sample_scryfall_page(self, data, has_more=False, next_page=None):
         page = {"object": "list", "data": data, "has_more": has_more}
         if next_page:
