@@ -1,5 +1,7 @@
 import unittest
 import os
+import io
+from contextlib import redirect_stdout
 from skills.parse_deck import parse_decklist, get_card_metadata
 from skills.evaluate_hand import evaluate_opening_hand
 
@@ -465,5 +467,139 @@ class TestMulliganCoach(unittest.TestCase):
         shock = next(c for c in report1["color_aware_chances"] if c["name"] == "Shock")
         self.assertEqual(shock["chance_required_color_by_curve_turn_on_play"], 100.0)
 
+    def _build_cli_report(self, hand):
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report
+        deck = parse_decklist(self.sample_deck_path)
+        result = evaluate_opening_hand(hand)
+        report = build_hand_math_report(deck, hand)
+        return coach_cli, report, result
+
+    def _capture_output(self, func, *args):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            func(*args)
+        return buf.getvalue()
+
+
+    def test_available_card_display_shows_mana_costs(self):
+        """Available-card display should show mana costs instead of only mana values."""
+        import main as coach_cli
+        deck = parse_decklist(self.sample_deck_path)
+        original_input = __builtins__["input"] if isinstance(__builtins__, dict) else __builtins__.input
+        try:
+            if isinstance(__builtins__, dict):
+                __builtins__["input"] = lambda _prompt="": "1, 2, 3, 4, 5, 6, 7"
+            else:
+                __builtins__.input = lambda _prompt="": "1, 2, 3, 4, 5, 6, 7"
+            output = self._capture_output(coach_cli.get_hand_from_user, deck)
+        finally:
+            if isinstance(__builtins__, dict):
+                __builtins__["input"] = original_input
+            else:
+                __builtins__.input = original_input
+
+        self.assertIn("Colossal Dreadmaw (Creature - Cost: 4GG)", output)
+        self.assertIn("Goblin Piker (Creature - Cost: 1R)", output)
+
+    def test_compact_output_omits_detailed_headers(self):
+        """Default compact report should not include the verbose report sections."""
+        hand = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("HAND SUMMARY", output)
+        self.assertNotIn("Generic Land-Count Access by Curve Turn", output)
+        self.assertNotIn("Color-Aware Card Access by Curve Turn", output)
+        self.assertNotIn("Card Access Timeline: On Curve / +1 / +2", output)
+        self.assertNotIn("Modifier-Adjusted Card Access by Curve Turn", output)
+        self.assertNotIn("Land Drop Odds", output)
+        self.assertNotIn("Lands in hand:", output)
+        self.assertNotIn("Current land colors available:", output)
+
+    def test_verbose_output_keeps_detailed_headers(self):
+        """Verbose report should preserve detailed report sections."""
+        hand = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw"]
+        coach_cli, report, _ = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_verbose_report, report)
+
+        self.assertIn("HAND MATH REPORT", output)
+        self.assertIn("Generic Land-Count Access by Curve Turn", output)
+        self.assertIn("Color-Aware Card Access by Curve Turn", output)
+        self.assertIn("Card Access Timeline: On Curve / +1 / +2", output)
+        self.assertIn("Land Drop Probabilities", output)
+        self.assertIn("Lands in hand:", output)
+
+
+    def test_compact_output_keeps_relevant_access_odds(self):
+        """Compact output should keep land odds when tied to a specific bottleneck."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertNotIn("Land Drop Odds", output)
+        self.assertIn("Centaur Courser needs land 3 by T3: 71.0% play / 85.0% draw", output)
+        self.assertIn("4x 6-drops are low access by turn 6: 11.6% play / 24.2% draw", output)
+
+    def test_compact_output_collapses_duplicate_cards(self):
+        """Compact output should collapse duplicate card names in access summaries."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("2x Colossal Dreadmaw", output)
+        self.assertIn("2x Volcanic Dragon", output)
+        self.assertIn("4x 6-drops", output)
+
+    def test_verbose_generic_access_no_longer_says_already_castable(self):
+        """Generic land-count access should use total-mana wording instead of castable wording."""
+        hand = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw"]
+        coach_cli, report, _ = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_verbose_report, report)
+
+        self.assertNotIn("Already castable", output)
+        self.assertIn("Enough total mana now", output)
+
+    def test_compact_output_shows_inactive_llanowar_elves(self):
+        """Compact output should show stranded Llanowar Elves as inactive."""
+        hand = ["Mountain", "Mountain", "Llanowar Elves", "Shock", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("Llanowar Elves inactive: missing green", output)
+        self.assertIn("Forest access timeline for Llanowar Elves", output)
+        self.assertNotIn("Centaur Courser needs land 3", output)
+        self.assertIn("Centaur Courser color access issue", output)
+
+    def test_compact_output_uses_modifier_adjusted_bottlenecks(self):
+        """Active Llanowar Elves should remove accessible cards from mana bottlenecks."""
+        hand = ["Centaur Courser", "Colossal Dreadmaw", "Forest", "Giant Growth", "Goblin Piker", "Llanowar Elves", "Mountain"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertNotIn("Needs more mana: Centaur Courser", output)
+        self.assertNotIn("Centaur Courser needs land 3", output)
+        self.assertIn("Centaur Courser is accessible with active Llanowar Elves", output)
+        self.assertIn("Colossal Dreadmaw improves with active Llanowar Elves but still needs more lands", output)
+        self.assertIn("Colossal Dreadmaw is low access by turn 6", output)
+        self.assertNotIn("Colossal Dreadmaw are low access", output)
+
+
+    def test_compact_output_hides_modifier_line_without_improvement(self):
+        """Compact output should not mention active modifier adjustments when no modifier improves access."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertNotIn("With active Llanowar Elves", output)
+        self.assertNotIn("Modifier-Adjusted Card Access by Curve Turn", output)
+
+    def test_verbose_flag_parser(self):
+        """CLI parser should accept --verbose."""
+        import main as coach_cli
+        args = coach_cli.parse_args(["--verbose"])
+        self.assertTrue(args.verbose)
+
 if __name__ == "__main__":
     unittest.main()
+
