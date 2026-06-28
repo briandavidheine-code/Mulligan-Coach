@@ -52,7 +52,26 @@ def format_mana_cost(meta: dict) -> str:
     return cost or "0"
 
 
-def get_hand_from_user(deck: list) -> list:
+def parse_play_draw_prefix(user_input: str) -> tuple:
+    """Returns (play_draw, remaining_input), where play_draw is play, draw, or None."""
+    stripped = user_input.strip()
+    if not stripped:
+        return None, stripped
+
+    prefix = stripped[0].lower()
+    if prefix not in ["p", "d"]:
+        return None, stripped
+
+    if len(stripped) > 1 and not (stripped[1].isspace() or stripped[1] == ":"):
+        return None, stripped
+
+    remaining = stripped[1:].lstrip()
+    if remaining.startswith(":"):
+        remaining = remaining[1:].lstrip()
+
+    return ("play" if prefix == "p" else "draw"), remaining
+
+def get_hand_from_user(deck: list, return_play_draw: bool = False):
     """
     Prompts the user to enter a 7-card opening hand.
     Supports either typing card names or entering numbers corresponding to unique cards.
@@ -72,8 +91,10 @@ def get_hand_from_user(deck: list) -> list:
         try:
             print("Enter your 7-card opening hand.")
             print("You can type the card names or numbers separated by commas.")
+            print("Optional: start with p or d for on the play/on the draw, e.g. p: 1, 2, 3, 4, 5, 6, 7")
             print("Example: 1, 1, 1, 3, 5, 6, 7  OR  Forest, Forest, Forest, Llanowar Elves, Shock, Goblin Piker, Centaur Courser")
             user_input = input(">> ").strip()
+            play_draw, user_input = parse_play_draw_prefix(user_input)
 
             if not user_input:
                 print("Input cannot be empty. Please try again.\n")
@@ -133,7 +154,7 @@ def get_hand_from_user(deck: list) -> list:
                 print("Please enter a valid hand from the deck.\n")
                 continue
 
-            return selected_cards
+            return (selected_cards, play_draw) if return_play_draw else selected_cards
 
         except (KeyboardInterrupt, EOFError):
             print("\nExiting Mulligan Coach. Goodbye!")
@@ -189,7 +210,14 @@ def print_modifier_summary(report: dict):
             print(f"- {mod['name']} {status}")
 
 
-def print_compact_report(report: dict, result: dict, hand: list):
+def format_compact_probabilities(play_value, draw_value, play_draw: str = None) -> str:
+    if play_draw == "play":
+        return f"{play_value}% play"
+    if play_draw == "draw":
+        return f"{draw_value}% draw"
+    return f"{play_value}% play / {draw_value}% draw"
+
+def print_compact_report(report: dict, result: dict, hand: list, play_draw: str = None):
     print("\n" + "=" * 60)
     print("HAND SUMMARY")
     print("=" * 60)
@@ -233,9 +261,9 @@ def print_compact_report(report: dict, result: dict, hand: list):
             elf_timeline = next((t for t in report["card_access_timelines"] if t["name"] == "Llanowar Elves"), None)
             if elf_timeline:
                 print("- Forest access timeline for Llanowar Elves:")
-                print(f"  On curve T1: {elf_timeline['on_curve_play']}% play / {elf_timeline['on_curve_draw']}% draw")
-                print(f"  +1 T2: {elf_timeline['plus_1_play']}% play / {elf_timeline['plus_1_draw']}% draw")
-                print(f"  +2 T3: {elf_timeline['plus_2_play']}% play / {elf_timeline['plus_2_draw']}% draw")
+                print(f"  On curve T1: {format_compact_probabilities(elf_timeline['on_curve_play'], elf_timeline['on_curve_draw'], play_draw)}")
+                print(f"  +1 T2: {format_compact_probabilities(elf_timeline['plus_1_play'], elf_timeline['plus_1_draw'], play_draw)}")
+                print(f"  +2 T3: {format_compact_probabilities(elf_timeline['plus_2_play'], elf_timeline['plus_2_draw'], play_draw)}")
                 printed = True
             break
 
@@ -247,7 +275,7 @@ def print_compact_report(report: dict, result: dict, hand: list):
         if not row:
             continue
         label = format_card_count(card, qty)
-        print(f"- {label} color access issue: {row['chance_required_color_by_curve_turn_on_play']}% play / {row['chance_required_color_by_curve_turn_on_draw']}% draw by T{row['mana_value']}")
+        print(f"- {label} color access issue: {format_compact_probabilities(row['chance_required_color_by_curve_turn_on_play'], row['chance_required_color_by_curve_turn_on_draw'], play_draw)} by T{row['mana_value']}")
         printed = True
 
     for spell_name in features["future_mana_spells"]:
@@ -258,7 +286,7 @@ def print_compact_report(report: dict, result: dict, hand: list):
             continue
         land_chances = report["land_drop_chances"].get(spell_meta["mana_value"])
         if land_chances:
-            print(f"- {spell_name} needs land {spell_meta['mana_value']} by T{spell_meta['mana_value']}: {land_chances['play']}% play / {land_chances['draw']}% draw")
+            print(f"- {spell_name} needs land {spell_meta['mana_value']} by T{spell_meta['mana_value']}: {format_compact_probabilities(land_chances['play'], land_chances['draw'], play_draw)}")
             printed = True
     six_drop_names = []
     for spell in features["uncastable_spells"] + features["castable_spells"]:
@@ -270,15 +298,15 @@ def print_compact_report(report: dict, result: dict, hand: list):
         if rows:
             worst = min(rows, key=lambda r: r["chance_color_and_land_access_by_curve_turn_on_play"])
             if qty > 1:
-                print(f"- {qty}x 6-drops are low access by turn 6: {worst['chance_color_and_land_access_by_curve_turn_on_play']}% play / {worst['chance_color_and_land_access_by_curve_turn_on_draw']}% draw")
+                print(f"- {qty}x 6-drops are low access by turn 6: {format_compact_probabilities(worst['chance_color_and_land_access_by_curve_turn_on_play'], worst['chance_color_and_land_access_by_curve_turn_on_draw'], play_draw)}")
             else:
-                print(f"- {six_drop_names[0]} is low access by turn 6: {worst['chance_color_and_land_access_by_curve_turn_on_play']}% play / {worst['chance_color_and_land_access_by_curve_turn_on_draw']}% draw")
+                print(f"- {six_drop_names[0]} is low access by turn 6: {format_compact_probabilities(worst['chance_color_and_land_access_by_curve_turn_on_play'], worst['chance_color_and_land_access_by_curve_turn_on_draw'], play_draw)}")
             printed = True
 
     layered_t3 = report.get("layered_chances", {}).get(3, {})
     if layered_t3.get("creatures"):
         c = layered_t3["creatures"]
-        print(f"- Turn 3 land access improves with {c['card_name']}: {c['play']}% play / {c['draw']}% draw")
+        print(f"- Turn 3 land access improves with {c['card_name']}: {format_compact_probabilities(c['play'], c['draw'], play_draw)}")
         printed = True
 
     for name in sorted(modifier_improvements):
@@ -425,7 +453,7 @@ def main(argv=None):
 
     display_deck(deck)
 
-    hand = get_hand_from_user(deck)
+    hand, play_draw = get_hand_from_user(deck, return_play_draw=True)
 
     print("\nEvaluating hand...")
     print("-" * 40)
@@ -465,7 +493,7 @@ def main(argv=None):
         if args.verbose:
             print_verbose_report(report)
         else:
-            print_compact_report(report, result, hand)
+            print_compact_report(report, result, hand, play_draw=play_draw)
 
     if args.verbose:
         print_coaching_and_technical_details(result)

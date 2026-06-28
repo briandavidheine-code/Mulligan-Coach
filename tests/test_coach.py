@@ -482,6 +482,67 @@ class TestMulliganCoach(unittest.TestCase):
         return buf.getvalue()
 
 
+    def test_hand_input_without_prefix_preserves_card_name_input(self):
+        """Card-name input without prefix should still work and report no play/draw choice."""
+        import main as coach_cli
+        deck = parse_decklist(self.sample_deck_path)
+        original_input = __builtins__["input"] if isinstance(__builtins__, dict) else __builtins__.input
+        try:
+            if isinstance(__builtins__, dict):
+                __builtins__["input"] = lambda _prompt="": "Forest, Mountain, Llanowar Elves, Goblin Piker, Giant Growth, Centaur Courser, Colossal Dreadmaw"
+            else:
+                __builtins__.input = lambda _prompt="": "Forest, Mountain, Llanowar Elves, Goblin Piker, Giant Growth, Centaur Courser, Colossal Dreadmaw"
+            with redirect_stdout(io.StringIO()):
+                hand, play_draw = coach_cli.get_hand_from_user(deck, return_play_draw=True)
+        finally:
+            if isinstance(__builtins__, dict):
+                __builtins__["input"] = original_input
+            else:
+                __builtins__.input = original_input
+
+        self.assertEqual(play_draw, None)
+        self.assertEqual(len(hand), 7)
+        self.assertIn("Forest", hand)
+        self.assertIn("Colossal Dreadmaw", hand)
+
+    def test_hand_input_accepts_play_draw_prefixes(self):
+        """Hand input should accept p/d prefixes with or without colon."""
+        import main as coach_cli
+        self.assertEqual(coach_cli.parse_play_draw_prefix("p 1, 2, 3"), ("play", "1, 2, 3"))
+        self.assertEqual(coach_cli.parse_play_draw_prefix("p: 1, 2, 3"), ("play", "1, 2, 3"))
+        self.assertEqual(coach_cli.parse_play_draw_prefix("d 1, 2, 3"), ("draw", "1, 2, 3"))
+        self.assertEqual(coach_cli.parse_play_draw_prefix("d: 1, 2, 3"), ("draw", "1, 2, 3"))
+        self.assertEqual(coach_cli.parse_play_draw_prefix("x 1, 2, 3"), (None, "x 1, 2, 3"))
+
+    def test_compact_output_without_prefix_keeps_play_draw_probabilities(self):
+        """No prefix should preserve current compact play/draw probability output."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("Centaur Courser needs land 3 by T3: 71.0% play / 85.0% draw", output)
+
+    def test_compact_output_play_prefix_shows_only_play_probabilities(self):
+        """Play prefix should show only play-side compact probabilities."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "play")
+
+        self.assertIn("Centaur Courser needs land 3 by T3: 71.0% play", output)
+        self.assertNotIn("85.0% draw", output)
+        self.assertNotIn("% draw", output)
+
+    def test_compact_output_draw_prefix_shows_only_draw_probabilities(self):
+        """Draw prefix should show only draw-side compact probabilities."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "draw")
+
+        self.assertIn("Centaur Courser needs land 3 by T3: 85.0% draw", output)
+        self.assertNotIn("71.0% play", output)
+        self.assertNotIn("% play", output)
+
+
     def test_available_card_display_shows_mana_costs(self):
         """Available-card display should show mana costs instead of only mana values."""
         import main as coach_cli

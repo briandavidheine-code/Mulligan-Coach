@@ -1,27 +1,24 @@
 # Mulligan Coach
 
-Mulligan Coach is a Python command-line tool for evaluating Magic: The Gathering Limited opening hands. It loads a 40-card sample deck, accepts a 7-card hand, and returns a keep/mulligan recommendation plus a hand math report for mana, colors, and curve access.
+Mulligan Coach is a beginner-friendly Python CLI for evaluating Magic: The Gathering Limited opening hands. It uses a small sample red-green deck, accepts a seven-card opener, and explains whether the hand looks like a keep or mulligan.
 
-## What Problem This Solves
+The tool is designed for capstone demonstration: the logic is visible, testable, and focused on practical opening-hand questions like mana, colors, curve, and early access to key cards.
 
-Limited mulligan decisions are hard because a hand can look playable while hiding important risks: missing the third land, missing a color, having double-pip cards without enough sources, or relying on a mana creature that is not actually castable. Mulligan Coach makes those risks explicit so a player can understand why a hand is a keep, close keep, or mulligan.
+## Project Purpose
 
-## Project Overview
+Limited mulligan decisions are difficult because a hand can look playable while still hiding important risks:
 
-The project is intentionally small and transparent:
+- not drawing the next land on time
+- missing a required color
+- having double-pip cards without enough sources
+- relying on a mana creature that is not currently castable
+- keeping a hand with too much expensive top end
 
-```text
-mulligan-coach/
-|-- main.py                  # CLI entry point and report printing
-|-- data/sample_deck.txt      # 40-card red-green sample deck
-|-- skills/parse_deck.py      # Deck parsing and sample card metadata
-|-- skills/evaluate_hand.py   # Hand features, recommendation logic, and math report
-|-- skills/probability.py     # Hypergeometric and percentile helpers
-|-- tests/test_coach.py       # Unit tests for parser, evaluator, and hand math
-|-- docs/hand_model.md        # More detailed model notes
-```
+Mulligan Coach makes those risks explicit. It evaluates opening-hand functionality and summarizes the main reasons behind the recommendation.
 
-## How To Run The CLI
+Important limitation: this project does not fully solve London mulligan bottom-card decisions yet.
+
+## How To Run
 
 From the repository root:
 
@@ -29,91 +26,84 @@ From the repository root:
 py -3 main.py
 ```
 
-The CLI prints the available cards, then asks for exactly seven cards. You can enter card names or the numbered menu options separated by commas.
+This runs the default compact report.
 
-## Example Deck And Hand Input
+To see the full detailed math/debug report:
 
-The included sample deck is `data/sample_deck.txt`:
-
-```text
-9 Forest
-8 Mountain
-4 Llanowar Elves
-3 Giant Growth
-3 Shock
-4 Goblin Piker
-3 Centaur Courser
-3 Volcanic Dragon
-3 Colossal Dreadmaw
+```bash
+py -3 main.py --verbose
 ```
 
-Example hand input by card name:
-
-```text
-Forest, Mountain, Llanowar Elves, Goblin Piker, Giant Growth, Centaur Courser, Colossal Dreadmaw
-```
-
-Equivalent input can also use menu numbers, such as:
-
-```text
-1, 1, 3, 5, 6, 7, 8
-```
-
-## Example Output Summary
-
-For a functional 2-land hand with `Llanowar Elves`, the CLI reports a recommendation and supporting details like:
-
-```text
-Recommendation: KEEP
-Keep Confidence:
-High
-Deck-relative percentile: 82.4%
-Hand Quality: Premium opener for this deck
-
-HAND MATH REPORT
-Lands in hand: 2
-Land Drop Probabilities (Natural Draws):
-- Hit 3rd land by Turn 3: Play ...% | Draw ...%
-
-Generic Land-Count Access by Curve Turn:
-These probabilities check whether you can reach enough total mana by the target turn. They ignore color requirements.
-
-Color-Aware Card Access by Curve Turn:
-* Combined (bottleneck estimate): reports the limiting access value.
-
-Card Access Timeline: On Curve / +1 / +2:
-Modifier-Adjusted Card Access by Curve Turn:
-```
-
-Percentiles and probabilities depend on the exact hand and deck state.
-
-## Key Features
-
-* **Natural land-drop probabilities:** Uses hypergeometric math to estimate hitting the 3rd, 4th, and 5th land drops on the play and on the draw.
-* **Color-aware card access:** Separates total land access from required color access for each spell.
-* **Colored pip requirements:** Supports single- and double-pip requirements such as `R`, `G`, `RR`, and `GG` through card metadata.
-* **Active/inactive mana modifiers:** Labels mana support cards as active only when they are actually castable from the current hand.
-* **Modifier-adjusted access:** Shows card access with active `Llanowar Elves`-style mana creatures included.
-* **On curve / +1 / +2 timeline:** Reports each spell's access on its curve turn, one turn late, and two turns late.
-* **Deck-relative percentile:** Compares the hand score against simulated opening hands from the same deck.
-
-## Model Assumptions And Limitations
-
-* **Play/draw timing:** Natural land-drop math assumes the player sees `turn - 1` draw steps on the play and `turn` draw steps on the draw.
-* **Generic land-count access:** This report checks whether you can reach enough total mana by the target turn. It ignores color requirements.
-* **Active modifiers:** Mana modifiers only improve access when they are castable with the current hand's available colors and mana.
-* **Llanowar Elves survival:** Modifier-adjusted card access assumes active `Llanowar Elves`-style mana creatures survive long enough to produce mana.
-* **Combined bottleneck estimate:** `Combined (bottleneck estimate)` is not a full joint probability. It reports the more limiting of land access and color access.
-* **Layered modifiers:** Layered mana access shows independent comparisons against natural draws, not one fully stacked cumulative model.
-* **Current modifier-adjusted scope:** Modifier-adjusted card access currently models active `Llanowar Elves`-style mana creatures. Other modifier types are listed separately and may be modeled in future versions.
-* **Sample metadata:** The built-in card metadata is mock/test metadata for the sample deck, not a full Scryfall integration.
-
-For deeper design notes, see `docs/hand_model.md`.
-
-## How To Run Tests
-
-Run the unit test suite from the repository root:
+To run the tests:
 
 ```bash
 py -3 -m unittest tests/test_coach.py
 ```
+
+## Example Hand Input
+
+The CLI prints the available cards with menu numbers. You can enter either card numbers or card names.
+
+Number input:
+
+```text
+1, 2, 3, 4, 5, 6, 7
+```
+
+Card-name input:
+
+```text
+Forest, Mountain, Llanowar Elves, Shock, Centaur Courser, Colossal Dreadmaw, Volcanic Dragon
+```
+
+You can also add an optional play/draw prefix:
+
+```text
+p 1, 2, 3, 4, 5, 6, 7
+d 1, 2, 3, 4, 5, 6, 7
+p: 1, 2, 3, 4, 5, 6, 7
+d: 1, 2, 3, 4, 5, 6, 7
+```
+
+- `p` means on the play, so compact mode shows only play-side probabilities.
+- `d` means on the draw, so compact mode shows only draw-side probabilities.
+- no prefix shows both play and draw probabilities.
+
+## Compact Vs Verbose
+
+Compact mode is the default. It focuses on the information most useful during a game:
+
+- keep or mulligan recommendation
+- confidence
+- deck-relative percentile
+- mana modifiers, active or inactive
+- main bottlenecks
+- key access problems
+
+Verbose mode keeps the full `HAND MATH REPORT`. It is intended for debugging, review, and explaining the model in more detail. It includes the detailed land-drop probabilities, generic land-count access, color-aware access, modifier-adjusted access, and on-curve / +1 / +2 timelines.
+
+## What The Tool Evaluates
+
+Mulligan Coach currently evaluates:
+
+- natural land-drop probabilities
+- color-aware card access
+- colored pip requirements such as `G`, `R`, `GG`, and `RR`
+- active and inactive mana modifiers
+- modifier-adjusted access for active `Llanowar Elves`-style mana creatures
+- on-curve, one-turn-late, and two-turn-late card access
+- deck-relative hand percentile for the sample deck
+
+## Limitations
+
+- The tool evaluates opening-hand functionality, not full game play.
+- It does not fully solve London mulligan bottom-card decisions yet.
+- The sample card metadata is mock/test metadata, not full Scryfall integration.
+- Modifier-adjusted access currently models active `Llanowar Elves`-style mana creatures.
+- Active `Llanowar Elves` calculations assume the Elf survives.
+- Combined bottleneck estimates are not exact joint probabilities; they report the more limiting of land access and color access.
+- Layered modifier comparisons are shown independently rather than as one fully stacked cumulative model.
+
+## Capstone Summary
+
+Mulligan Coach demonstrates a practical CLI application with parsing, probability helpers, recommendation logic, compact user-facing output, verbose diagnostic output, and unit tests. It turns a subjective Limited mulligan decision into a clear report about mana, colors, curve, and card access.
