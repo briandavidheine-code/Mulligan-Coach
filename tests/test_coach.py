@@ -2076,5 +2076,110 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(summary["cards_missing_mana_cost"], 3)
         self.assertEqual(summary["cards_missing_oracle_text"], 1)
         self.assertEqual(summary["output_path"], "data/processed_cards.json")
+
+class TestRealDeckLoading(unittest.TestCase):
+
+    def _write_deck_file(self, name, content):
+        from pathlib import Path
+        import shutil
+
+        tmp_path = Path(".test_deck_parser_tmp")
+        tmp_path.mkdir(exist_ok=True)
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        deck_path = tmp_path / name
+        deck_path.write_text(content, encoding="utf-8")
+        return deck_path
+
+    def test_simple_deck_file_parser_expands_counts(self):
+        from skills.parse_deck import parse_decklist
+
+        deck_path = self._write_deck_file("simple.txt", "8 Island\n7 Forest\n1 Bruce Banner\n2 Undercover Skrull\n")
+        deck = parse_decklist(str(deck_path))
+
+        self.assertEqual(len(deck), 18)
+        self.assertEqual(deck.count("Island"), 8)
+        self.assertEqual(deck.count("Forest"), 7)
+        self.assertEqual(deck.count("Bruce Banner"), 1)
+        self.assertEqual(deck.count("Undercover Skrull"), 2)
+
+    def test_arena_export_parser_loads_only_deck_section(self):
+        from skills.parse_deck import parse_decklist
+
+        deck_path = self._write_deck_file("arena.txt", "Deck\n8 Island\n1 Bruce Banner (MSH) 49\n\nSideboard\n1 Hex Magic (MSH) 145\n")
+        deck = parse_decklist(str(deck_path))
+
+        self.assertEqual(deck.count("Island"), 8)
+        self.assertEqual(deck.count("Bruce Banner"), 1)
+        self.assertNotIn("Hex Magic", deck)
+
+    def test_sideboard_section_is_ignored(self):
+        from skills.parse_deck import parse_decklist
+
+        deck_path = self._write_deck_file("sideboard.txt", "Deck\n1 Forest\nSideboard\n3 Undercover Skrull (MSH) 194\n")
+        deck = parse_decklist(str(deck_path))
+
+        self.assertEqual(deck, ["Forest"])
+
+    def test_arena_suffix_is_stripped_correctly(self):
+        from skills.parse_deck import parse_decklist
+
+        deck_path = self._write_deck_file("suffix.txt", "Deck\n1 Bruce Banner (MSH) 49\n")
+        deck = parse_decklist(str(deck_path))
+
+        self.assertEqual(deck, ["Bruce Banner"])
+
+    def test_basic_lands_load_correctly(self):
+        from skills.parse_deck import get_card_metadata, parse_decklist
+
+        deck_path = self._write_deck_file("basics.txt", "1 Plains\n1 Island\n1 Swamp\n1 Mountain\n1 Forest\n")
+        deck = parse_decklist(str(deck_path))
+
+        self.assertEqual(deck, ["Plains", "Island", "Swamp", "Mountain", "Forest"])
+        self.assertEqual(get_card_metadata("Plains")["colors"], ["W"])
+        self.assertEqual(get_card_metadata("Island")["colors"], ["U"])
+        self.assertEqual(get_card_metadata("Swamp")["colors"], ["B"])
+
+    def test_duplicate_cards_are_preserved(self):
+        from skills.parse_deck import parse_decklist
+
+        deck_path = self._write_deck_file("duplicates.txt", "Deck\n4 Undercover Skrull (MSH) 194\n")
+        deck = parse_decklist(str(deck_path))
+
+        self.assertEqual(deck, ["Undercover Skrull"] * 4)
+
+    def test_unknown_card_gives_friendly_error(self):
+        from skills.parse_deck import UnknownCardMetadataError, parse_decklist
+
+        deck_path = self._write_deck_file("unknown.txt", "Deck\n1 Totally Fake Card (MSH) 999\n")
+
+        with self.assertRaises(UnknownCardMetadataError) as raised:
+            parse_decklist(str(deck_path))
+        self.assertIn("Missing card metadata for 'Totally Fake Card'", str(raised.exception))
+
+    def test_default_sample_deck_still_works_when_deck_file_is_omitted(self):
+        import main as coach_cli
+        from skills.parse_deck import parse_decklist
+
+        args = coach_cli.parse_args([])
+        deck = parse_decklist(args.deck_file)
+
+        self.assertEqual(args.deck_file, "data/sample_deck.txt")
+        self.assertEqual(len(deck), 40)
+        self.assertEqual(deck.count("Forest"), 9)
+        self.assertEqual(deck.count("Mountain"), 8)
+
+    def test_loaded_msh_card_has_cost_and_type_from_metadata(self):
+        from skills.parse_deck import get_card_metadata, parse_decklist
+
+        deck_path = self._write_deck_file("bruce.txt", "Deck\n1 Bruce Banner (MSH) 49\n")
+        deck = parse_decklist(str(deck_path))
+        meta = get_card_metadata(deck[0])
+
+        self.assertEqual(deck, ["Bruce Banner"])
+        self.assertEqual(meta["display_cost"], "U")
+        self.assertEqual(meta["mana_value"], 1)
+        self.assertIn("Creature", meta["card_type"])
+        self.assertIn("Human Scientist Hero", meta["card_type"])
 if __name__ == "__main__":
     unittest.main()
+

@@ -1,7 +1,7 @@
 import argparse
 import sys
 from collections import Counter
-from skills.parse_deck import parse_decklist, get_card_metadata, CARD_METADATA
+from skills.parse_deck import parse_decklist, get_card_metadata, UnknownCardMetadataError
 from skills.evaluate_hand import evaluate_opening_hand, build_hand_math_report
 from skills.probability import calculate_hand_percentile
 
@@ -15,13 +15,14 @@ def display_welcome():
     print("using simple heuristics for lands, colors, curve, and early plays.\n")
 
 
-def display_deck(deck: list):
+def display_deck(deck: list, decklist_path: str = None):
     """Summarizes the parsed deck structure for the user."""
     counts = {}
     for card in deck:
         counts[card] = counts.get(card, 0) + 1
 
-    print(f"Loaded decklist ({len(deck)} cards total):")
+    source = f" from {decklist_path}" if decklist_path else ""
+    print(f"Loaded decklist{source} ({len(deck)} cards total):")
 
     lands = []
     spells = []
@@ -43,6 +44,8 @@ def display_deck(deck: list):
 
 def format_mana_cost(meta: dict) -> str:
     """Builds a simple mana cost string from mana value and colored pip metadata."""
+    if meta.get("display_cost") and meta.get("display_cost") != "Land":
+        return meta["display_cost"]
     color_reqs = meta.get("color_requirements", {})
     colored_pips = sum(color_reqs.values())
     generic = max(0, meta["mana_value"] - colored_pips)
@@ -437,6 +440,7 @@ def print_coaching_and_technical_details(result: dict):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Evaluate an MTG Limited opening hand.")
     parser.add_argument("--verbose", action="store_true", help="Print the full detailed hand math report.")
+    parser.add_argument("--deck-file", default="data/sample_deck.txt", help="Path to a simple or Arena-export decklist file.")
     return parser.parse_args(argv)
 
 
@@ -444,14 +448,17 @@ def main(argv=None):
     args = parse_args(argv)
     display_welcome()
 
-    decklist_path = "data/sample_deck.txt"
+    decklist_path = args.deck_file
     try:
         deck = parse_decklist(decklist_path)
     except FileNotFoundError as e:
         print(f"Error: Could not load decklist. {e}")
         sys.exit(1)
+    except UnknownCardMetadataError as e:
+        print(f"Error: Could not load decklist. {e}")
+        sys.exit(1)
 
-    display_deck(deck)
+    display_deck(deck, decklist_path)
 
     hand, play_draw = get_hand_from_user(deck, return_play_draw=True)
 
