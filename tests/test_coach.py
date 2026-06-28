@@ -1277,6 +1277,51 @@ class TestMulliganCoach(unittest.TestCase):
         tags = detect_role_tags(self._role_card("Draw two cards."))
 
         self.assertIn("card_draw", tags)
+    def test_role_tags_bruce_banner_draw_x_cards_is_smoothing(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{X}{X}, {T}: Draw X cards. Activate only as a sorcery.", type_line="Legendary Creature - Human Scientist Hero", is_creature=True, name="Bruce Banner", mana_value=1)])[0]
+
+        self.assertIn("card_draw", tagged["role_tags"])
+        self.assertEqual(tagged["opening_hand_relevance"], "smoothing")
+
+    def test_role_tags_bruce_banner_smoothing_details(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("{X}{X}, {T}: Draw X cards. Activate only as a sorcery.", type_line="Legendary Creature - Human Scientist Hero", is_creature=True, name="Bruce Banner", mana_value=1)])[0]
+        smoothing = tagged["role_details"]["smoothing"]
+
+        self.assertEqual(smoothing["kind"], "activated_draw_engine")
+        self.assertTrue(smoothing["requires_tap"])
+        self.assertTrue(smoothing["requires_surviving"])
+        self.assertEqual(smoothing["earliest_relevant_turn"], 2)
+
+    def test_role_tags_hex_magic_hand_reload_is_smoothing(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("Exile all the cards from your hand, then draw that many cards plus one.", type_line="Sorcery", name="Hex Magic", mana_value=3)])[0]
+
+        self.assertIn("card_draw", tagged["role_tags"])
+        self.assertIn("hand_reload", tagged["role_tags"])
+        self.assertEqual(tagged["opening_hand_relevance"], "smoothing")
+
+    def test_role_tags_hex_magic_smoothing_details(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("Exile all the cards from your hand, then draw that many cards plus one.", type_line="Sorcery", name="Hex Magic", mana_value=3)])[0]
+        smoothing = tagged["role_details"]["smoothing"]
+
+        self.assertEqual(smoothing["kind"], "hand_reload")
+        self.assertEqual(smoothing["timing"], "turn_3_plus")
+        self.assertEqual(smoothing["requires_mana"], 3)
+        self.assertTrue(smoothing["better_with_more_cards_in_hand"])
+
+    def test_role_tags_second_draw_payoff_is_not_card_draw(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("Whenever you draw your second card each turn, put a +1/+1 counter on this creature."))
+
+        self.assertNotIn("card_draw", tags)
 
     def test_role_tags_detect_connive_rummage_or_loot(self):
         from card_data_importer import detect_role_tags

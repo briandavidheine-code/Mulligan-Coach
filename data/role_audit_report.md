@@ -31,7 +31,7 @@ Count: 7
 - **A.I.M. Scientists** - 3U - Creature — Human Scientist Villain
   - Stats: GIH WR: 58.0; # GIH: 17633; OH WR: 56.3; IIH: 1.8
   - role_tags: ["basic_landcycler", "card_draw", "rummage_or_loot", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
+  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}, "smoothing": {"kind": "card_draw", "raw_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"}}`
   - oracle_text:
 
     ```text
@@ -187,7 +187,7 @@ Count: 5
 - **A.I.M. Scientists** - 3U - Creature — Human Scientist Villain
   - Stats: GIH WR: 58.0; # GIH: 17633; OH WR: 56.3; IIH: 1.8
   - role_tags: ["basic_landcycler", "card_draw", "rummage_or_loot", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
+  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}, "smoothing": {"kind": "card_draw", "raw_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"}}`
   - basic_landcycling_cost: 2
   - oracle_text:
 
@@ -235,12 +235,12 @@ Count: 5
 
 ## Smoothing Cards
 
-Count: 61
+Count: 63
 
 - **Hero in Training** - 2W - Creature — Human Hero
   - Stats: GIH WR: 62.6; # GIH: 32518; OH WR: 61.3; IIH: 3.4
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "When this creature enters, draw a card. If you control another Hero, you gain 2 life."}}`
   - oracle_text:
 
     ```text
@@ -250,7 +250,7 @@ Count: 61
 - **Trickster's Stratagem** - 3U - Sorcery
   - Stats: GIH WR: 62.0; # GIH: 31097; OH WR: 58.9; IIH: 4.8
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"}}`
   - oracle_text:
 
     ```text
@@ -260,7 +260,7 @@ Count: 61
 - **H.E.R.B.I.E. Scout Unit** - 4 - Artifact Creature — Robot Scout
   - Stats: GIH WR: 58.7; # GIH: 22596; OH WR: 57.1; IIH: 2.0
   - role_tags: ["card_draw", "extra_land_or_ramp"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "When this creature enters, draw a card, then you may put a land card from your hand onto the battlefield tapped."}}`
   - oracle_text:
 
     ```text
@@ -293,7 +293,7 @@ Count: 61
 - **Bold Biochemist** - 1U - Creature — Human Scientist
   - Stats: GIH WR: 59.0; # GIH: 19731; OH WR: 57.0; IIH: 1.4
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Power-up — {5}{U}: Put a +1/+1 counter on this creature and draw two cards. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)"}}`
   - oracle_text:
 
     ```text
@@ -303,7 +303,7 @@ Count: 61
 - **Red Room Recruit** - 1B - Creature — Human Spy Villain
   - Stats: GIH WR: 55.5; # GIH: 19644; OH WR: 55.1; IIH: 2.0
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"}}`
   - oracle_text:
 
     ```text
@@ -313,7 +313,7 @@ Count: 61
 - **A.I.M. Scientists** - 3U - Creature — Human Scientist Villain
   - Stats: GIH WR: 58.0; # GIH: 17633; OH WR: 56.3; IIH: 1.8
   - role_tags: ["basic_landcycler", "card_draw", "rummage_or_loot", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
+  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}, "smoothing": {"kind": "card_draw", "raw_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"}}`
   - oracle_text:
 
     ```text
@@ -324,7 +324,7 @@ Count: 61
 - **Futurist Forge** - 1U - Artifact
   - Stats: GIH WR: 59.0; # GIH: 17576; OH WR: 57.1; IIH: 3.3
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "When this artifact enters, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -335,7 +335,7 @@ Count: 61
 - **Depower** - 2U - Instant
   - Stats: GIH WR: 57.2; # GIH: 13319; OH WR: 53.8; IIH: 1.6
   - role_tags: ["card_draw", "cost_reduction"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Draw a card."}}`
   - oracle_text:
 
     ```text
@@ -347,7 +347,7 @@ Count: 61
 - **Visions of Villainy** - 2B - Instant
   - Stats: GIH WR: 52.9; # GIH: 12853; OH WR: 50.1; IIH: 0.4
   - role_tags: ["card_draw", "cost_reduction"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "You draw two cards and lose 2 life."}}`
   - oracle_text:
 
     ```text
@@ -381,7 +381,7 @@ Count: 61
 - **Agent 13, Sharon Carter** - 2W - Legendary Creature — Human Spy Hero
   - Stats: GIH WR: 60.6; # GIH: 11416; OH WR: 60.7; IIH: 3.1
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever a creature you control attacks alone, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"}}`
   - oracle_text:
 
     ```text
@@ -402,7 +402,7 @@ Count: 61
 - **I Am Iron Man** - 2U - Instant
   - Stats: GIH WR: 56.8; # GIH: 9824; OH WR: 54.2; IIH: 2.0
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Draw a card."}}`
   - oracle_text:
 
     ```text
@@ -413,7 +413,7 @@ Count: 61
 - **Agent Maria Hill** - W - Legendary Creature — Human Spy Hero
   - Stats: GIH WR: 61.2; # GIH: 9813; OH WR: 63.8; IIH: 2.8
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card."}}`
   - oracle_text:
 
     ```text
@@ -423,7 +423,7 @@ Count: 61
 - **Madame Masque** - 4B - Legendary Creature — Human Villain
   - Stats: GIH WR: 58.8; # GIH: 9316; OH WR: 56.4; IIH: 6.8
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "When Madame Masque enters, she connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"}}`
   - oracle_text:
 
     ```text
@@ -456,7 +456,7 @@ Count: 61
 - **Kingpin's Enforcers** - 2B - Creature — Human Villain
   - Stats: GIH WR: 53.2; # GIH: 8074; OH WR: 51.1; IIH: 1.8
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "{2}{B}, Sacrifice an artifact or creature: Draw a card."}}`
   - oracle_text:
 
     ```text
@@ -467,7 +467,7 @@ Count: 61
 - **Baxter Building** - Land - Land
   - Stats: GIH WR: 57.8; # GIH: 7928; OH WR: 55.6; IIH: 2.1
   - role_tags: ["land", "conditional_mana_source", "card_draw"]
-  - role_details: `{"conditional_mana": {"raw_text": "{4}, {T}: Draw a card. Activate only if you control a creature with toughness 4 or greater."}}`
+  - role_details: `{"conditional_mana": {"raw_text": "{4}, {T}: Draw a card. Activate only if you control a creature with toughness 4 or greater."}, "smoothing": {"kind": "card_draw", "raw_text": "{4}, {T}: Draw a card. Activate only if you control a creature with toughness 4 or greater."}}`
   - oracle_text:
 
     ```text
@@ -479,7 +479,7 @@ Count: 61
 - **Political Triumph** - W - Enchantment — Plan
   - Stats: GIH WR: 61.7; # GIH: 7391; OH WR: 66.7; IIH: 3.9
   - role_tags: ["card_draw", "surveil_or_scry"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "When the fourth plan counter is put on this enchantment, sacrifice it, draw a card, and put a +1/+1 counter on each creature you control."}}`
   - oracle_text:
 
     ```text
@@ -490,7 +490,7 @@ Count: 61
 - **Baron Strucker, HYDRA Overlord** - 2B - Legendary Creature — Human Villain
   - Stats: GIH WR: 56.1; # GIH: 6874; OH WR: 57.4; IIH: 5.0
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"}}`
   - oracle_text:
 
     ```text
@@ -501,7 +501,7 @@ Count: 61
 - **Panther Pounce** - W - Instant
   - Stats: GIH WR: 54.7; # GIH: 6644; OH WR: 51.9; IIH: -0.3
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"}}`
   - oracle_text:
 
     ```text
@@ -511,7 +511,7 @@ Count: 61
 - **K'un-Lun Warrior** - 1R - Creature — Human Warrior Hero
   - Stats: GIH WR: 52.1; # GIH: 6617; OH WR: 53.2; IIH: -1.3
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "When this creature enters, you may sacrifice an artifact or discard a card. If you do, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -521,7 +521,7 @@ Count: 61
 - **Villainous Hideout** - Land - Land
   - Stats: GIH WR: 57.4; # GIH: 6378; OH WR: 56.1; IIH: 5.0
   - role_tags: ["land", "conditional_mana_source", "card_draw", "rummage_or_loot"]
-  - role_details: `{"conditional_mana": {"raw_text": "{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source."}}`
+  - role_details: `{"conditional_mana": {"raw_text": "{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source."}, "smoothing": {"kind": "card_draw", "raw_text": "{3}, {T}: Target Villain you control connives. Activate only as a sorcery. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"}}`
   - oracle_text:
 
     ```text
@@ -533,7 +533,7 @@ Count: 61
 - **Iron Lad, Diverging Destiny** - 2U - Legendary Artifact Creature — Human Hero
   - Stats: GIH WR: 55.0; # GIH: 6001; OH WR: 54.3; IIH: 0.6
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "{T}: Reveal the top card of your library. If it's an artifact card, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -545,7 +545,7 @@ Count: 61
 - **Kang, Temporal Tyrant** - 2UB - Legendary Creature — Human Villain
   - Stats: GIH WR: 55.3; # GIH: 5930; OH WR: 54.5; IIH: 4.5
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever Kang attacks, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"}}`
   - oracle_text:
 
     ```text
@@ -556,7 +556,7 @@ Count: 61
 - **Mister Hyde, Monster Within** - 2G - Legendary Creature — Human Villain
   - Stats: GIH WR: 54.8; # GIH: 5820; OH WR: 54.3; IIH: 0.1
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "• Remove a counter from a creature you control. If you do, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -578,7 +578,7 @@ Count: 61
 - **Leader, Super-Genius** - 2UU - Legendary Creature — Gamma Scientist Villain
   - Stats: GIH WR: 69.0; # GIH: 5307; OH WR: 69.7; IIH: 15.6
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "If a creature you control would connive, instead you draw a card, then that creature connives."}}`
   - oracle_text:
 
     ```text
@@ -589,7 +589,7 @@ Count: 61
 - **Iron Man, Master of Machines** - 2UR - Legendary Artifact Creature — Human Hero
   - Stats: GIH WR: 55.9; # GIH: 4938; OH WR: 54.9; IIH: 3.0
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever Iron Man attacks, if an artifact entered the battlefield under your control this turn, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -601,7 +601,7 @@ Count: 61
 - **Attuma, Atlantean Warlord** - 2UU - Legendary Creature — Merfolk Warrior Villain
   - Stats: GIH WR: 56.5; # GIH: 4529; OH WR: 58.1; IIH: 1.7
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever one or more Merfolk you control attack a player, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -612,7 +612,7 @@ Count: 61
 - **Viv Vision, Teen Synthezoid** - 3 - Legendary Artifact Creature — Robot Hero
   - Stats: GIH WR: 53.6; # GIH: 4471; OH WR: 51.6; IIH: -0.6
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Cybernetic Senses — Whenever Viv Vision attacks, draw a card if her power is 4 or greater."}}`
   - oracle_text:
 
     ```text
@@ -624,7 +624,7 @@ Count: 61
 - **Robot Domination** - 3B - Enchantment — Plan
   - Stats: GIH WR: 48.9; # GIH: 4403; OH WR: 47.8; IIH: -2.9
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever one or more creature cards are put into your graveyard from anywhere, you draw a card, lose 1 life, and put a plan counter on this enchantment."}}`
   - oracle_text:
 
     ```text
@@ -635,7 +635,7 @@ Count: 61
 - **The Mighty Thor, Jane Foster** - 1WU - Legendary Creature — Human God Hero
   - Stats: GIH WR: 62.9; # GIH: 4391; OH WR: 64.4; IIH: 5.8
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever an Equipment you control enters, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -647,7 +647,7 @@ Count: 61
 - **Misty Knight, Hero for Hire** - 1R - Legendary Creature — Human Detective Hero
   - Stats: GIH WR: 53.4; # GIH: 4302; OH WR: 55.7; IIH: -1.8
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn."}}`
   - oracle_text:
 
     ```text
@@ -657,7 +657,7 @@ Count: 61
 - **The Vision** - 4 - Legendary Artifact Creature — Robot Hero
   - Stats: GIH WR: 60.8; # GIH: 4277; OH WR: 60.0; IIH: 5.6
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "• Technopathy — Draw a card."}}`
   - oracle_text:
 
     ```text
@@ -671,7 +671,7 @@ Count: 61
 - **Loki, God of Mischief** - 1U - Legendary Creature — God Sorcerer Villain
   - Stats: GIH WR: 58.8; # GIH: 3797; OH WR: 59.1; IIH: 3.0
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever a player or permanent becomes the target of an ability you control, draw a card. This ability triggers only once each turn."}}`
   - oracle_text:
 
     ```text
@@ -681,7 +681,7 @@ Count: 61
 - **Swordsman, Sharp Scoundrel** - 1B - Legendary Creature — Human Hero Villain
   - Stats: GIH WR: 53.9; # GIH: 3680; OH WR: 54.8; IIH: 2.0
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"}}`
   - oracle_text:
 
     ```text
@@ -692,7 +692,7 @@ Count: 61
 - **Origin of the Avengers** - 1W - Enchantment — Saga
   - Stats: GIH WR: 58.0; # GIH: 3666; OH WR: 58.9; IIH: 2.6
   - role_tags: ["card_draw", "surveil_or_scry"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)"}}`
   - oracle_text:
 
     ```text
@@ -705,7 +705,7 @@ Count: 61
 - **Vision of Love** - 1R - Instant
   - Stats: GIH WR: 49.6; # GIH: 3590; OH WR: 47.1; IIH: -0.3
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "You may sacrifice an artifact or discard a card. If you do, draw two cards."}}`
   - oracle_text:
 
     ```text
@@ -715,7 +715,7 @@ Count: 61
 - **Mister Fantastic, Reed Richards** - 3U - Legendary Creature — Human Scientist Hero
   - Stats: GIH WR: 53.3; # GIH: 3515; OH WR: 52.1; IIH: -1.2
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever one or more tokens you control enter, you may draw a card."}}`
   - oracle_text:
 
     ```text
@@ -726,7 +726,7 @@ Count: 61
 - **Beast, Erudite Aerialist** - 3G/U - Legendary Creature — Mutant Scientist Hero
   - Stats: GIH WR: 51.1; # GIH: 3397; OH WR: 49.5; IIH: -1.2
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever Beast deals combat damage to a player, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -737,7 +737,7 @@ Count: 61
 - **Human Torch, Johnny Storm** - 2R - Legendary Creature — Human Hero
   - Stats: GIH WR: 53.3; # GIH: 3349; OH WR: 50.9; IIH: 0.1
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever you draw a card, if you control another Hero, Human Torch deals 1 damage to target opponent."}}`
   - oracle_text:
 
     ```text
@@ -749,7 +749,7 @@ Count: 61
 - **The Ruinous Wrecking Crew** - XBR - Legendary Creature — Human Villain
   - Stats: GIH WR: 61.6; # GIH: 3042; OH WR: 60.6; IIH: 12.4
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "• Discard a card, then draw a card."}}`
   - oracle_text:
 
     ```text
@@ -764,7 +764,7 @@ Count: 61
 - **Pym Particles** - U - Sorcery
   - Stats: GIH WR: 52.0; # GIH: 2973; OH WR: 45.9; IIH: -0.5
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Draw a card."}}`
   - oracle_text:
 
     ```text
@@ -775,7 +775,7 @@ Count: 61
 - **Thirst for Knowledge** - 2U - Instant
   - Stats: GIH WR: 50.9; # GIH: 2915; OH WR: 46.5; IIH: -1.0
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Draw three cards. Then discard two cards unless you discard an artifact card."}}`
   - oracle_text:
 
     ```text
@@ -785,7 +785,7 @@ Count: 61
 - **Hawkeye, Master Marksman** - 1R - Legendary Creature — Human Archer Hero
   - Stats: GIH WR: 59.1; # GIH: 2856; OH WR: 59.0; IIH: 6.7
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "• Boomerang — Discard a card, then draw a card."}}`
   - oracle_text:
 
     ```text
@@ -799,7 +799,7 @@ Count: 61
 - **Moon Girl and Devil Dinosaur** - 1GU - Legendary Creature — Human Dinosaur Hero
   - Stats: GIH WR: 54.4; # GIH: 2478; OH WR: 55.9; IIH: -0.8
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever you draw your second card each turn, until end of turn, Moon Girl and Devil Dinosaur's base power and toughness become 6/6 and they gain trample."}}`
   - oracle_text:
 
     ```text
@@ -810,7 +810,7 @@ Count: 61
 - **The Astonishing Ant-Man** - GU - Legendary Creature — Human Scientist Hero
   - Stats: GIH WR: 57.5; # GIH: 2306; OH WR: 60.4; IIH: 4.5
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever you draw a card, put a +1/+1 counter on The Astonishing Ant-Man."}}`
   - oracle_text:
 
     ```text
@@ -821,7 +821,7 @@ Count: 61
 - **King T'Challa** - 1WU - Legendary Creature — Human Noble Hero
   - Stats: GIH WR: 61.9; # GIH: 2197; OH WR: 61.8; IIH: 6.5
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever a player draws their second card each turn, you draw a card."}}`
   - oracle_text:
 
     ```text
@@ -833,7 +833,7 @@ Count: 61
 - **Ms. Marvel, Kamala Khan** - 2U - Legendary Creature — Mutant Inhuman Hero
   - Stats: GIH WR: 56.6; # GIH: 2117; OH WR: 57.1; IIH: 1.5
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Embiggen Fist — Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains \"Ms. Marvel's base power is equal to the number of cards in your hand.\""}}`
   - oracle_text:
 
     ```text
@@ -845,7 +845,7 @@ Count: 61
 - **Rewrite History** - 2U - Enchantment — Plan
   - Stats: GIH WR: 48.9; # GIH: 2063; OH WR: 45.4; IIH: -3.7
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment."}}`
   - oracle_text:
 
     ```text
@@ -856,7 +856,7 @@ Count: 61
 - **Avengers Assemble!** - 4W - Enchantment
   - Stats: GIH WR: 65.7; # GIH: 1976; OH WR: 67.1; IIH: 9.5
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "At the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card."}}`
   - oracle_text:
 
     ```text
@@ -868,7 +868,7 @@ Count: 61
 - **Doctor Doom** - 4BB - Legendary Creature — Human Scientist Villain
   - Stats: GIH WR: 65.9; # GIH: 1906; OH WR: 66.2; IIH: 13.1
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "At the beginning of your end step, you draw a card and lose 1 life."}}`
   - oracle_text:
 
     ```text
@@ -888,10 +888,21 @@ Count: 61
     {4}{U}{R}: Transform Tony Stark. Activate only as a sorcery.
     ```
 
+- **Bruce Banner** - U - Legendary Creature — Human Scientist Hero
+  - Stats: GIH WR: 63.0; # GIH: 1843; OH WR: 63.3; IIH: 8.1
+  - role_tags: ["card_draw"]
+  - role_details: `{"smoothing": {"earliest_relevant_turn": 2, "kind": "activated_draw_engine", "opening_hand_note": "Can draw 1 on turn 2 if cast on turn 1 and two mana is available.", "requires_surviving": true, "requires_tap": true, "timing": "early_if_cast_turn_1"}}`
+  - oracle_text:
+
+    ```text
+    {X}{X}, {T}: Draw X cards. Activate only as a sorcery.
+    {2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.
+    ```
+
 - **M.O.D.O.K.** - 3BB - Legendary Artifact Creature — Villain
   - Stats: GIH WR: 64.7; # GIH: 1822; OH WR: 62.6; IIH: 13.8
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Mental Organism — Pay 3 life: M.O.D.O.K. connives. Activate only during your turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"}}`
   - oracle_text:
 
     ```text
@@ -914,7 +925,7 @@ Count: 61
 - **Armor Wars** - 2UR - Enchantment — Saga
   - Stats: GIH WR: 48.4; # GIH: 1145; OH WR: None; IIH: -1.4
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)"}}`
   - oracle_text:
 
     ```text
@@ -924,9 +935,19 @@ Count: 61
     III — This Saga deals X damage to target opponent, where X is the greatest mana value among artifacts you control.
     ```
 
+- **Hex Magic** - 2R - Sorcery — Arcane
+  - Stats: GIH WR: 45.8; # GIH: 706; OH WR: None; IIH: -3.8
+  - role_tags: ["card_draw", "hand_reload"]
+  - role_details: `{"smoothing": {"better_with_more_cards_in_hand": true, "kind": "hand_reload", "opening_hand_note": "Can bail out a poor hand after reaching 3 mana, but does not fix missing early lands before then.", "requires_mana": 3, "timing": "turn_3_plus"}}`
+  - oracle_text:
+
+    ```text
+    Exile all the cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.
+    ```
+
 ## Suspicious / Needs Review
 
-Count: 4
+Count: 2
 
 - **The Masters of Evil** - 5B - Legendary Creature — Human Villain
   - Stats: GIH WR: 53.5; # GIH: 6075; OH WR: 48.5; IIH: 2.9
@@ -951,32 +972,9 @@ Count: 4
     Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.
     ```
 
-- **Bruce Banner** - U - Legendary Creature — Human Scientist Hero
-  - Stats: GIH WR: 63.0; # GIH: 1843; OH WR: 63.3; IIH: 8.1
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    {X}{X}, {T}: Draw X cards. Activate only as a sorcery.
-    {2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.
-    ```
-
-- **Hex Magic** - 2R - Sorcery — Arcane
-  - Stats: GIH WR: 45.8; # GIH: 706; OH WR: None; IIH: -3.8
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    Exile all the cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.
-    ```
-
 ## High-Impact Untagged Cards
 
-Count: 33
+Count: 32
 
 - **S.H.I.E.L.D. Deployment Drone** - 2U - Artifact Creature — Robot
   - Stats: GIH WR: 60.8; # GIH: 32856; OH WR: 59.8; IIH: 3.4
@@ -1307,17 +1305,6 @@ Count: 33
     As long as Captain America has a shield counter on him, you and other Heroes you control have hexproof.
     ```
 
-- **Bruce Banner** - U - Legendary Creature — Human Scientist Hero
-  - Stats: GIH WR: 63.0; # GIH: 1843; OH WR: 63.3; IIH: 8.1
-  - role_tags: []
-  - role_details: `{}`
-  - oracle_text:
-
-    ```text
-    {X}{X}, {T}: Draw X cards. Activate only as a sorcery.
-    {2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.
-    ```
-
 - **The Coming of Galactus** - 2BBG - Enchantment — Saga
   - Stats: GIH WR: 63.5; # GIH: 1720; OH WR: 62.6; IIH: 12.4
   - role_tags: []
@@ -1363,7 +1350,7 @@ Count: 5
 - **Robot Domination** - 3B - Enchantment — Plan
   - Stats: GIH WR: 48.9; # GIH: 4403; OH WR: 47.8; IIH: -2.9
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever one or more creature cards are put into your graveyard from anywhere, you draw a card, lose 1 life, and put a plan counter on this enchantment."}}`
   - oracle_text:
 
     ```text
@@ -1374,7 +1361,7 @@ Count: 5
 - **Vision of Love** - 1R - Instant
   - Stats: GIH WR: 49.6; # GIH: 3590; OH WR: 47.1; IIH: -0.3
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "You may sacrifice an artifact or discard a card. If you do, draw two cards."}}`
   - oracle_text:
 
     ```text
@@ -1384,7 +1371,7 @@ Count: 5
 - **Rewrite History** - 2U - Enchantment — Plan
   - Stats: GIH WR: 48.9; # GIH: 2063; OH WR: 45.4; IIH: -3.7
   - role_tags: ["card_draw", "rummage_or_loot"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment."}}`
   - oracle_text:
 
     ```text
@@ -1406,7 +1393,7 @@ Count: 5
 - **Armor Wars** - 2UR - Enchantment — Saga
   - Stats: GIH WR: 48.4; # GIH: 1145; OH WR: None; IIH: -1.4
   - role_tags: ["card_draw"]
-  - role_details: `{}`
+  - role_details: `{"smoothing": {"kind": "card_draw", "raw_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)"}}`
   - oracle_text:
 
     ```text

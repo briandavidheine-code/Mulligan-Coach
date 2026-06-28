@@ -86,6 +86,10 @@
         "cost": 2,
         "requires_mana_before_helping": true,
         "target": "basic land"
+      },
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
       }
     },
     "role_tags": [
@@ -306,7 +310,12 @@
     "oracle_text": "Whenever a creature you control attacks alone, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
     "parent_name": "Agent 13, Sharon Carter",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever a creature you control attacks alone, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -351,7 +360,12 @@
     "oracle_text": "Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card.",
     "parent_name": "Agent Maria Hill",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -797,7 +811,12 @@
     "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 You may draw a card for each artifact you control. If you do, each opponent draws a card.\nII \u2014 Artifact spells you cast this turn cost {1} less to cast.\nIII \u2014 This Saga deals X damage to target opponent, where X is the greatest mana value among artifacts you control.",
     "parent_name": "Armor Wars",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)"
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -1019,7 +1038,12 @@
     "oracle_text": "Other Merfolk you control get +1/+1.\nWhenever one or more Merfolk you control attack a player, draw a card.",
     "parent_name": "Attuma, Atlantean Warlord",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever one or more Merfolk you control attack a player, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -1064,7 +1088,12 @@
     "oracle_text": "Flash\nHeroes you control get +2/+2.\nAt the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card.",
     "parent_name": "Avengers Assemble!",
     "rarity": "mythic",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "At the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -1339,7 +1368,12 @@
     "oracle_text": "Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
     "parent_name": "Baron Strucker, HYDRA Overlord",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -1383,6 +1417,10 @@
     "rarity": "uncommon",
     "role_details": {
       "conditional_mana": {
+        "raw_text": "{4}, {T}: Draw a card. Activate only if you control a creature with toughness 4 or greater."
+      },
+      "smoothing": {
+        "kind": "card_draw",
         "raw_text": "{4}, {T}: Draw a card. Activate only if you control a creature with toughness 4 or greater."
       }
     },
@@ -1434,7 +1472,12 @@
     "oracle_text": "As long as you've put one or more +1/+1 counters on Beast this turn, he has flying.\nWhenever Beast deals combat damage to a player, draw a card.",
     "parent_name": "Beast, Erudite Aerialist",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever Beast deals combat damage to a player, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -1695,7 +1738,12 @@
     "oracle_text": "Power-up \u2014 {5}{U}: Put a +1/+1 counter on this creature and draw two cards. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
     "parent_name": "Bold Biochemist",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Power-up \u2014 {5}{U}: Put a +1/+1 counter on this creature and draw two cards. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)"
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -1882,11 +1930,23 @@
     "matched_face_name": "Bruce Banner",
     "name": "Bruce Banner",
     "normalized_name": "bruce banner",
+    "opening_hand_relevance": "smoothing",
     "oracle_text": "{X}{X}, {T}: Draw X cards. Activate only as a sorcery.\n{2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.",
     "parent_name": "Bruce Banner // The Incredible Hulk",
     "rarity": "mythic",
-    "role_details": {},
-    "role_tags": [],
+    "role_details": {
+      "smoothing": {
+        "earliest_relevant_turn": 2,
+        "kind": "activated_draw_engine",
+        "opening_hand_note": "Can draw 1 on turn 2 if cast on turn 1 and two mana is available.",
+        "requires_surviving": true,
+        "requires_tap": true,
+        "timing": "early_if_cast_turn_1"
+      }
+    },
+    "role_tags": [
+      "card_draw"
+    ],
     "set": "msh",
     "type_line": "Legendary Creature \u2014 Human Scientist Hero"
   },
@@ -2962,7 +3022,12 @@
     "oracle_text": "This spell costs {2} less to cast if it targets an attacking creature.\nTarget creature gets -4/-0 until end of turn.\nDraw a card.",
     "parent_name": "Depower",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Draw a card."
+      }
+    },
     "role_tags": [
       "card_draw",
       "cost_reduction"
@@ -3063,7 +3128,12 @@
     "oracle_text": "When Doctor Doom enters, create two 3/3 colorless Robot Villain artifact creature tokens named Doombot.\nAs long as you control an artifact creature or a Plan, Doctor Doom has indestructible.\nAt the beginning of your end step, you draw a card and lose 1 life.",
     "parent_name": "Doctor Doom",
     "rarity": "mythic",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "At the beginning of your end step, you draw a card and lose 1 life."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -3575,7 +3645,12 @@
     "oracle_text": "When this artifact enters, draw a card.\n{3}{U}, Sacrifice this artifact: Draw two cards.",
     "parent_name": "Futurist Forge",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When this artifact enters, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -3968,7 +4043,12 @@
     "oracle_text": "Flying\nWhen this creature enters, draw a card, then you may put a land card from your hand onto the battlefield tapped.",
     "parent_name": "H.E.R.B.I.E. Scout Unit",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When this creature enters, draw a card, then you may put a land card from your hand onto the battlefield tapped."
+      }
+    },
     "role_tags": [
       "card_draw",
       "extra_land_or_ramp"
@@ -4014,7 +4094,12 @@
     "oracle_text": "First strike, reach\nTrick Arrows \u2014 Whenever Hawkeye becomes tapped, you may pay {1} up to three times. When you do, choose up to that many.\n\u2022 Net \u2014 Target creature can't block this turn.\n\u2022 Explosive \u2014 Hawkeye deals 2 damage to target player.\n\u2022 Boomerang \u2014 Discard a card, then draw a card.",
     "parent_name": "Hawkeye, Master Marksman",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "\u2022 Boomerang \u2014 Discard a card, then draw a card."
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -4314,7 +4399,12 @@
     "oracle_text": "When this creature enters, draw a card. If you control another Hero, you gain 2 life.",
     "parent_name": "Hero in Training",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When this creature enters, draw a card. If you control another Hero, you gain 2 life."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -4397,11 +4487,23 @@
     "matched_face_name": null,
     "name": "Hex Magic",
     "normalized_name": "hex magic",
+    "opening_hand_relevance": "smoothing",
     "oracle_text": "Exile all the cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.",
     "parent_name": "Hex Magic",
     "rarity": "uncommon",
-    "role_details": {},
-    "role_tags": [],
+    "role_details": {
+      "smoothing": {
+        "better_with_more_cards_in_hand": true,
+        "kind": "hand_reload",
+        "opening_hand_note": "Can bail out a poor hand after reaching 3 mana, but does not fix missing early lands before then.",
+        "requires_mana": 3,
+        "timing": "turn_3_plus"
+      }
+    },
+    "role_tags": [
+      "card_draw",
+      "hand_reload"
+    ],
     "set": "msh",
     "type_line": "Sorcery \u2014 Arcane"
   },
@@ -4707,7 +4809,12 @@
     "oracle_text": "Flying\nWhenever you draw a card, if you control another Hero, Human Torch deals 1 damage to target opponent.\nPower-up \u2014 {6}{R}: Put three +1/+1 counters on Human Torch. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
     "parent_name": "Human Torch, Johnny Storm",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever you draw a card, if you control another Hero, Human Torch deals 1 damage to target opponent."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -4936,7 +5043,12 @@
     "oracle_text": "Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/4 and gains flying.\nDraw a card.",
     "parent_name": "I Am Iron Man",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -5065,7 +5177,12 @@
     "oracle_text": "Flying, vigilance\nYou may look at the top card of your library any time.\n{T}: Reveal the top card of your library. If it's an artifact card, draw a card.",
     "parent_name": "Iron Lad, Diverging Destiny",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "{T}: Reveal the top card of your library. If it's an artifact card, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -5150,7 +5267,12 @@
     "oracle_text": "Flying, vigilance\nIron Man gets +1/+0 for each other artifact you control.\nWhenever Iron Man attacks, if an artifact entered the battlefield under your control this turn, draw a card.",
     "parent_name": "Iron Man, Master of Machines",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever Iron Man attacks, if an artifact entered the battlefield under your control this turn, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -5416,7 +5538,12 @@
     "oracle_text": "When this creature enters, you may sacrifice an artifact or discard a card. If you do, draw a card.",
     "parent_name": "K'un-Lun Warrior",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When this creature enters, you may sacrifice an artifact or discard a card. If you do, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -5508,7 +5635,12 @@
     "oracle_text": "Whenever Kang attacks, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nWhenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.",
     "parent_name": "Kang, Temporal Tyrant",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever Kang attacks, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -5733,7 +5865,12 @@
     "oracle_text": "Flash\nWhenever a player draws their second card each turn, you draw a card.\n{4}{W}{U}: Transform King T'Challa. Activate only as a sorcery.",
     "parent_name": "King T'Challa // Black Panther, Hope Enduring",
     "rarity": "mythic",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever a player draws their second card each turn, you draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -5778,7 +5915,12 @@
     "oracle_text": "Lifelink\n{2}{B}, Sacrifice an artifact or creature: Draw a card.",
     "parent_name": "Kingpin's Enforcers",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "{2}{B}, Sacrifice an artifact or creature: Draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -6001,7 +6143,12 @@
     "oracle_text": "If a creature you control would connive, instead you draw a card, then that creature connives.\nAt the beginning of combat on your turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
     "parent_name": "Leader, Super-Genius",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "If a creature you control would connive, instead you draw a card, then that creature connives."
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -6089,7 +6236,12 @@
     "oracle_text": "Whenever a player or permanent becomes the target of an ability you control, draw a card. This ability triggers only once each turn.",
     "parent_name": "Loki, God of Mischief",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever a player or permanent becomes the target of an ability you control, draw a card. This ability triggers only once each turn."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -6262,7 +6414,12 @@
     "oracle_text": "Flying, lifelink\nMental Organism \u2014 Pay 3 life: M.O.D.O.K. connives. Activate only during your turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nDesigned Only for Killing \u2014 Creatures your opponents control get -1/-1.",
     "parent_name": "M.O.D.O.K.",
     "rarity": "mythic",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Mental Organism \u2014 Pay 3 life: M.O.D.O.K. connives. Activate only during your turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -6394,7 +6551,12 @@
     "oracle_text": "When Madame Masque enters, she connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nWhenever you draw your second card each turn, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)",
     "parent_name": "Madame Masque",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When Madame Masque enters, she connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -6440,7 +6602,12 @@
     "oracle_text": "Reach\nWhenever one or more tokens you control enter, you may draw a card.",
     "parent_name": "Mister Fantastic, Reed Richards",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever one or more tokens you control enter, you may draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -6485,7 +6652,12 @@
     "oracle_text": "At the beginning of your upkeep, choose one \u2014\n\u2022 Put a +1/+1 counter on Mister Hyde.\n\u2022 Remove a counter from a creature you control. If you do, draw a card.",
     "parent_name": "Mister Hyde, Monster Within",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "\u2022 Remove a counter from a creature you control. If you do, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -6530,7 +6702,12 @@
     "oracle_text": "{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn.",
     "parent_name": "Misty Knight, Hero for Hire",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -6799,7 +6976,12 @@
     "oracle_text": "Whenever you draw your second card each turn, until end of turn, Moon Girl and Devil Dinosaur's base power and toughness become 6/6 and they gain trample.\nWhenever an artifact you control enters, draw a card. This ability triggers only once each turn.",
     "parent_name": "Moon Girl and Devil Dinosaur",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever you draw your second card each turn, until end of turn, Moon Girl and Devil Dinosaur's base power and toughness become 6/6 and they gain trample."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -6886,7 +7068,12 @@
     "oracle_text": "Vigilance, reach\nYou have no maximum hand size.\nEmbiggen Fist \u2014 Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains \"Ms. Marvel's base power is equal to the number of cards in your hand.\"",
     "parent_name": "Ms. Marvel, Kamala Khan",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Embiggen Fist \u2014 Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains \"Ms. Marvel's base power is equal to the number of cards in your hand.\""
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -7229,7 +7416,12 @@
     "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Scry 2.\nII \u2014 You may put a Hero creature card with mana value 3 or less from your hand onto the battlefield. If you don't, draw a card.\nIII \u2014 Put a +1/+1 counter on each creature you control.",
     "parent_name": "Origin of the Avengers",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "surveil_or_scry"
@@ -7275,7 +7467,12 @@
     "oracle_text": "Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
     "parent_name": "Panther Pounce",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -7446,7 +7643,12 @@
     "oracle_text": "Whenever a creature you control enters, scry 1 and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it, draw a card, and put a +1/+1 counter on each creature you control.",
     "parent_name": "Political Triumph",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When the fourth plan counter is put on this enchantment, sacrifice it, draw a card, and put a +1/+1 counter on each creature you control."
+      }
+    },
     "role_tags": [
       "card_draw",
       "surveil_or_scry"
@@ -7621,7 +7823,12 @@
     "oracle_text": "Target creature gains vigilance until end of turn and can't be blocked this turn.\nDraw a card.",
     "parent_name": "Pym Particles",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -7968,7 +8175,12 @@
     "oracle_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
     "parent_name": "Red Room Recruit",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -8140,7 +8352,12 @@
     "oracle_text": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand.",
     "parent_name": "Rewrite History",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment."
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -8228,7 +8445,12 @@
     "oracle_text": "Whenever one or more creature cards are put into your graveyard from anywhere, you draw a card, lose 1 life, and put a plan counter on this enchantment.\nWhen the third plan counter is put on this enchantment, sacrifice it and create three 2/2 colorless Robot Villain artifact creature tokens.",
     "parent_name": "Robot Domination",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever one or more creature cards are put into your graveyard from anywhere, you draw a card, lose 1 life, and put a plan counter on this enchantment."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -9677,7 +9899,12 @@
     "oracle_text": "Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.\nWhenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
     "parent_name": "Swordsman, Sharp Scoundrel",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -9901,7 +10128,12 @@
     "oracle_text": "Whenever you draw a card, put a +1/+1 counter on The Astonishing Ant-Man.\n{2}{G}, {T}, Remove any number of +1/+1 counters from The Astonishing Ant-Man: Create that many 1/1 green Insect creature tokens.",
     "parent_name": "The Astonishing Ant-Man",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever you draw a card, put a +1/+1 counter on The Astonishing Ant-Man."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -10078,7 +10310,12 @@
     "oracle_text": "Flying\nWhenever The Mighty Thor attacks, exile up to one target nontoken artifact or creature, then return that card to the battlefield tapped under its owner's control.\nWhenever an Equipment you control enters, draw a card.",
     "parent_name": "The Mighty Thor, Jane Foster",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Whenever an Equipment you control enters, draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -10180,7 +10417,12 @@
     "oracle_text": "The Ruinous Wrecking Crew enters with X +1/+1 counters on it.\nWhen The Ruinous Wrecking Crew enters, choose up to X \u2014\n\u2022 Discard a card, then draw a card.\n\u2022 Target opponent loses 2 life.\n\u2022 Destroy target token.\n\u2022 Each player sacrifices a creature of their choice.",
     "parent_name": "The Ruinous Wrecking Crew",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "\u2022 Discard a card, then draw a card."
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -10516,7 +10758,12 @@
     "oracle_text": "Flying, vigilance\nWhenever you cast a noncreature spell, choose one that hasn't been chosen this turn \u2014\n\u2022 Solar Beam \u2014 The Vision gains double strike until end of turn.\n\u2022 Density Control \u2014 The Vision gains indestructible until end of turn.\n\u2022 Technopathy \u2014 Draw a card.",
     "parent_name": "The Vision",
     "rarity": "rare",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "\u2022 Technopathy \u2014 Draw a card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -10603,7 +10850,12 @@
     "oracle_text": "Draw three cards. Then discard two cards unless you discard an artifact card.",
     "parent_name": "Thirst for Knowledge",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Draw three cards. Then discard two cards unless you discard an artifact card."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -11090,7 +11342,12 @@
     "oracle_text": "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
     "parent_name": "Trickster's Stratagem",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"
+      }
+    },
     "role_tags": [
       "card_draw",
       "rummage_or_loot"
@@ -11435,6 +11692,10 @@
     "role_details": {
       "conditional_mana": {
         "raw_text": "{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source."
+      },
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "{3}, {T}: Target Villain you control connives. Activate only as a sorcery. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"
       }
     },
     "role_tags": [
@@ -11484,7 +11745,12 @@
     "oracle_text": "You may sacrifice an artifact or discard a card. If you do, draw two cards.",
     "parent_name": "Vision of Love",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "You may sacrifice an artifact or discard a card. If you do, draw two cards."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],
@@ -11573,7 +11839,12 @@
     "oracle_text": "This spell costs {1} less to cast if you control a Villain.\nYou draw two cards and lose 2 life.",
     "parent_name": "Visions of Villainy",
     "rarity": "common",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "You draw two cards and lose 2 life."
+      }
+    },
     "role_tags": [
       "card_draw",
       "cost_reduction"
@@ -11615,7 +11886,12 @@
     "oracle_text": "Flying\nCybernetic Senses \u2014 Whenever Viv Vision attacks, draw a card if her power is 4 or greater.\nPower-up \u2014 {7}: Put two +1/+1 counters on Viv Vision. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
     "parent_name": "Viv Vision, Teen Synthezoid",
     "rarity": "uncommon",
-    "role_details": {},
+    "role_details": {
+      "smoothing": {
+        "kind": "card_draw",
+        "raw_text": "Cybernetic Senses \u2014 Whenever Viv Vision attacks, draw a card if her power is 4 or greater."
+      }
+    },
     "role_tags": [
       "card_draw"
     ],

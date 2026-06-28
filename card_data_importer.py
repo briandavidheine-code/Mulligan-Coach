@@ -794,6 +794,7 @@ ROLE_TAGS = [
     "conditional_mana_source",
     "treasure_maker",
     "card_draw",
+    "hand_reload",
     "rummage_or_loot",
     "surveil_or_scry",
     "cost_reduction",
@@ -809,6 +810,7 @@ ROLE_TAG_PREVIEW_TAGS = [
     "mana_rock",
     "treasure_maker",
     "card_draw",
+    "hand_reload",
     "rummage_or_loot",
     "surveil_or_scry",
     "tutor_land",
@@ -838,8 +840,10 @@ def detect_role_tags(card: dict) -> list:
         tags.append("conditional_mana_source")
     if "treasure token" in oracle_text:
         tags.append("treasure_maker")
-    if re.search(r"draw (a|two|three|[0-9]+) cards?", oracle_text):
+    if re.search(r"draw (a|two|three|[0-9]+|x) cards?", oracle_text) or "draw that many cards" in oracle_text:
         tags.append("card_draw")
+    if "exile all the cards from your hand" in oracle_text and "draw that many cards" in oracle_text:
+        tags.append("hand_reload")
     if (
         "draw a card, then discard" in oracle_text
         or "discard a card, then draw" in oracle_text
@@ -976,6 +980,34 @@ def build_mana_ability_detail(card: dict, raw_text: str) -> dict:
     return detail
 
 
+def build_smoothing_detail(card: dict, role_tags: list) -> dict:
+    oracle_text = card.get("oracle_text") or ""
+    oracle_folded = oracle_text.casefold()
+    if "hand_reload" in role_tags:
+        return {
+            "kind": "hand_reload",
+            "timing": "turn_3_plus",
+            "requires_mana": 3,
+            "better_with_more_cards_in_hand": True,
+            "opening_hand_note": "Can bail out a poor hand after reaching 3 mana, but does not fix missing early lands before then.",
+        }
+    if re.search(r"\{X\}\{X\}, \{T\}: Draw X cards", oracle_text, flags=re.IGNORECASE):
+        return {
+            "kind": "activated_draw_engine",
+            "timing": "early_if_cast_turn_1",
+            "requires_tap": True,
+            "requires_surviving": True,
+            "earliest_relevant_turn": 2,
+            "opening_hand_note": "Can draw 1 on turn 2 if cast on turn 1 and two mana is available.",
+        }
+    if "card_draw" in role_tags:
+        raw_text = _extract_line_containing(oracle_text, ["draw"])
+        detail = {"kind": "card_draw"}
+        if raw_text:
+            detail["raw_text"] = raw_text
+        return detail
+    return {}
+
 def build_role_details(card: dict, role_tags: list) -> dict:
     oracle_text = card.get("oracle_text") or ""
     details = {}
@@ -984,6 +1016,11 @@ def build_role_details(card: dict, role_tags: list) -> dict:
         detail = _extract_basic_landcycling_detail(oracle_text)
         if detail:
             details["basic_landcycling"] = detail
+
+    if "card_draw" in role_tags or "hand_reload" in role_tags:
+        detail = build_smoothing_detail(card, role_tags)
+        if detail:
+            details["smoothing"] = detail
 
     if "mana_dork" in role_tags or "mana_rock" in role_tags:
         raw_text = _extract_line_containing(oracle_text, ["{t}: add"])
@@ -1005,7 +1042,7 @@ def opening_hand_relevance(role_tags: list, role_details: dict | None = None):
         return "direct"
     if "basic_landcycler" in tags or mana_ability.get("early_mana_access"):
         return "mana_access"
-    if tags & {"card_draw", "rummage_or_loot", "surveil_or_scry"}:
+    if tags & {"card_draw", "hand_reload", "rummage_or_loot", "surveil_or_scry"}:
         return "smoothing"
     if tags:
         return "context"
@@ -1326,7 +1363,7 @@ def suspicious_role_audit_reasons(card: dict) -> list:
 
 
 def build_role_audit_sections(cards: list) -> dict:
-    smoothing_tags = {"card_draw", "rummage_or_loot", "surveil_or_scry", "library_selection"}
+    smoothing_tags = {"card_draw", "hand_reload", "rummage_or_loot", "surveil_or_scry", "library_selection"}
     sections = {section: [] for section in ROLE_AUDIT_SECTIONS}
 
     for card in cards:
