@@ -661,6 +661,19 @@ class TestMulliganCoach(unittest.TestCase):
         args = coach_cli.parse_args(["--verbose"])
         self.assertTrue(args.verbose)
 
+    def _write_card_stats_fixture(self, text, encoding="utf-8"):
+        import shutil
+        from pathlib import Path
+
+        tmp_path = Path(".test_card_import_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        stats_path = tmp_path / "card_stats.csv"
+        stats_path.write_text(text, encoding=encoding)
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        return stats_path
+
     def test_import_card_data_normalizes_names(self):
         """Card import names should normalize case, punctuation, and spacing."""
         from card_data_importer import normalize_card_name
@@ -670,13 +683,151 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(normalize_card_name("Cafe Familiar"), "cafe familiar")
         self.assertEqual(normalize_card_name(None), "")
 
+    def test_import_card_data_loads_utf8_bom_csv_and_allows_blank_color(self):
+        """17Lands CSV loading should tolerate a UTF-8 BOM and blank Color values."""
+        from card_data_importer import load_card_stats
+
+        stats_path = self._write_card_stats_fixture(
+            "Name,Color,Rarity,# GIH,GIH WR\nNo Color Card,,common,1200,55.4%\n",
+            encoding="utf-8-sig",
+        )
+
+        rows = load_card_stats(stats_path)
+
+        self.assertEqual(rows[0]["Name"], "No Color Card")
+        self.assertIsNone(rows[0]["Color"])
+        self.assertEqual(rows[0]["# GIH"], 1200)
+        self.assertEqual(rows[0]["GIH WR"], 55.4)
+
+    def test_import_card_data_parses_integer_fields(self):
+        """Count columns should parse as integers, including comma separators."""
+        from card_data_importer import parse_card_stat_row
+
+        row = parse_card_stat_row({
+            "Name": "Count Card",
+            "# Seen": "1,234",
+            "# Picked": "567",
+            "# GP": "456",
+            "# OH": "345",
+            "# GD": "234",
+            "# GIH": "123",
+            "# GNS": "12",
+        })
+
+        self.assertEqual(row["# Seen"], 1234)
+        self.assertEqual(row["# Picked"], 567)
+        self.assertEqual(row["# GP"], 456)
+        self.assertEqual(row["# OH"], 345)
+        self.assertEqual(row["# GD"], 234)
+        self.assertEqual(row["# GIH"], 123)
+        self.assertEqual(row["# GNS"], 12)
+
+    def test_import_card_data_parses_percentages_decimals_and_pp(self):
+        """Percent, decimal, and point-value fields should become floats."""
+        from card_data_importer import parse_card_stat_row
+
+        row = parse_card_stat_row({
+            "Name": "Metric Card",
+            "ALSA": "2.45",
+            "ATA": "3.70",
+            "% GP": "61.2%",
+            "GP WR": "50.1%",
+            "OH WR": "49.2%",
+            "GD WR": "52.3%",
+            "GIH WR": "62.6%",
+            "GNS WR": "48.4%",
+            "IIH": "14.8pp",
+        })
+
+        self.assertEqual(row["ALSA"], 2.45)
+        self.assertEqual(row["ATA"], 3.70)
+        self.assertEqual(row["% GP"], 61.2)
+        self.assertEqual(row["GP WR"], 50.1)
+        self.assertEqual(row["OH WR"], 49.2)
+        self.assertEqual(row["GD WR"], 52.3)
+        self.assertEqual(row["GIH WR"], 62.6)
+        self.assertEqual(row["GNS WR"], 48.4)
+        self.assertEqual(row["IIH"], 14.8)
+
+    def test_import_card_data_treats_blank_values_as_none(self):
+        """Blank metric cells should not crash parsing and should become None."""
+        from card_data_importer import parse_card_stat_row
+
+        row = parse_card_stat_row({
+            "Name": "Blank Metrics",
+            "# Seen": "",
+            "ALSA": " ",
+            "GIH WR": "",
+            "IIH": None,
+        })
+
+        self.assertIsNone(row["# Seen"])
+        self.assertIsNone(row["ALSA"])
+        self.assertIsNone(row["GIH WR"])
+        self.assertIsNone(row["IIH"])
+
+    def test_import_card_data_summary_counts(self):
+        """Summary counts should report total rows, present GIH WR, missing GIH WR, and sample size."""
+        from card_data_importer import build_card_stats_summary
+
+        rows = [
+            {"Name": "A", "# GIH": 1200, "GIH WR": 61.0},
+            {"Name": "B", "# GIH": 999, "GIH WR": 62.0},
+            {"Name": "C", "# GIH": 1500, "GIH WR": None},
+            {"Name": "D", "# GIH": None, "GIH WR": 55.0},
+        ]
+
+        summary = build_card_stats_summary(rows)
+
+        self.assertEqual(summary["total_rows"], 4)
+        self.assertEqual(summary["rows_with_gih_wr"], 3)
+        self.assertEqual(summary["rows_missing_gih_wr"], 1)
+        self.assertEqual(summary["rows_with_min_gih"], 1)
+
+    def test_import_card_data_top_bottom_filter_by_gih_sample_size(self):
+        """Top and bottom rankings should use GIH WR only after applying # GIH filtering."""
+        from card_data_importer import build_card_stats_summary
+
+        rows = [
+            {"Name": "Low Sample Bomb", "# GIH": 10, "GIH WR": 99.0},
+            {"Name": "Best Eligible", "# GIH": 1000, "GIH WR": 70.0},
+            {"Name": "Middle Eligible", "# GIH": 2000, "GIH WR": 55.0},
+            {"Name": "Worst Eligible", "# GIH": 1500, "GIH WR": 45.0},
+        ]
+
+        summary = build_card_stats_summary(rows, min_gih=1000, limit=2)
+
+        self.assertEqual([row["Name"] for row in summary["top_cards"]], ["Best Eligible", "Middle Eligible"])
+        self.assertEqual([row["Name"] for row in summary["bottom_cards"]], ["Worst Eligible", "Middle Eligible"])
+
+    def test_import_card_data_summary_output(self):
+        """Human-readable summary should include counts and ranked sections."""
+        from card_data_importer import build_card_stats_summary, print_card_stats_summary
+
+        rows = [
+            {"Name": "Best Eligible", "# GIH": 1200, "GIH WR": 70.0},
+            {"Name": "Worst Eligible", "# GIH": 1300, "GIH WR": 45.0},
+            {"Name": "Missing", "# GIH": 1500, "GIH WR": None},
+        ]
+        summary = build_card_stats_summary(rows, limit=10)
+        output = self._capture_output(print_card_stats_summary, summary)
+
+        self.assertIn("Loaded 3 card stat rows", output)
+        self.assertIn("Rows with GIH WR: 2", output)
+        self.assertIn("Rows missing GIH WR: 1", output)
+        self.assertIn("Rows with # GIH >= 1000: 2", output)
+        self.assertIn("Top cards by GIH WR (# GIH >= 1000):", output)
+        self.assertIn("1. Best Eligible - 70.0% GIH WR over 1200 GIH", output)
+        self.assertIn("Bottom cards by GIH WR (# GIH >= 1000):", output)
+        self.assertIn("1. Worst Eligible - 45.0% GIH WR over 1300 GIH", output)
+
     def test_import_card_data_joins_by_normalized_name(self):
         """Local 17Lands-style stats and Scryfall-style metadata should join by normalized name."""
         from card_data_importer import join_card_data, normalize_card_name
 
         stats_rows = [
-            {"Name": "Llanowar Elves", "GIH WR": "58.2", "normalized_name": normalize_card_name("Llanowar Elves")},
-            {"Name": "Only In Stats", "GIH WR": "50.0", "normalized_name": normalize_card_name("Only In Stats")},
+            {"Name": "Llanowar Elves", "GIH WR": 58.2, "normalized_name": normalize_card_name("Llanowar Elves")},
+            {"Name": "Only In Stats", "GIH WR": 50.0, "normalized_name": normalize_card_name("Only In Stats")},
         ]
         metadata_rows = [
             {"name": "llanowar elves", "mana_cost": "{G}", "normalized_name": normalize_card_name("llanowar elves")},
@@ -692,7 +843,7 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(summary["unmatched_stats_rows"], 1)
         self.assertEqual(summary["unmatched_metadata_rows"], 1)
         self.assertEqual(joined["combined_cards"][0]["name"], "llanowar elves")
-        self.assertEqual(joined["combined_cards"][0]["stats"]["GIH WR"], "58.2")
+        self.assertEqual(joined["combined_cards"][0]["stats"]["GIH WR"], 58.2)
 
     def test_import_card_data_loads_writes_and_summarizes_local_files(self):
         """The local import helper should load CSV/JSON, write combined JSON, and return a summary."""
@@ -710,7 +861,7 @@ class TestMulliganCoach(unittest.TestCase):
             metadata_path = tmp_path / "card_metadata.json"
             output_path = tmp_path / "combined_cards.json"
 
-            stats_path.write_text("Name,GIH WR,IWD,ALSA,ATA,Games Played\nShock,57.1,0.9,2.85,3.70,1150\nStats Only,49.0,-1.0,8.0,9.0,20\n", encoding="utf-8")
+            stats_path.write_text("Name,GIH WR,ALSA,ATA,# GIH\nShock,57.1%,2.85,3.70,1150\nStats Only,49.0%,8.0,9.0,20\n", encoding="utf-8")
             metadata_path.write_text(json.dumps([
                 {"name": "shock", "mana_cost": "{R}", "colors": ["R"], "mana_value": 1, "type_line": "Instant"},
                 {"name": "Metadata Only", "mana_cost": "{2}{G}", "colors": ["G"], "mana_value": 3, "type_line": "Creature"},
@@ -725,10 +876,7 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(joined["summary"]["unmatched_stats_rows"], 1)
         self.assertEqual(joined["summary"]["unmatched_metadata_rows"], 1)
         self.assertEqual(written[0]["name"], "shock")
+        self.assertEqual(written[0]["stats"]["GIH WR"], 57.1)
         self.assertEqual(written[0]["metadata"]["mana_cost"], "{R}")
 if __name__ == "__main__":
     unittest.main()
-
-
-
-
