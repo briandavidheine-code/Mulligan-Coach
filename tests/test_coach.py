@@ -661,6 +661,74 @@ class TestMulliganCoach(unittest.TestCase):
         args = coach_cli.parse_args(["--verbose"])
         self.assertTrue(args.verbose)
 
+    def test_import_card_data_normalizes_names(self):
+        """Card import names should normalize case, punctuation, and spacing."""
+        from card_data_importer import normalize_card_name
+
+        self.assertEqual(normalize_card_name("  Llanowar   Elves  "), "llanowar elves")
+        self.assertEqual(normalize_card_name("Chandra's Pyreling"), "chandra s pyreling")
+        self.assertEqual(normalize_card_name("Cafe Familiar"), "cafe familiar")
+        self.assertEqual(normalize_card_name(None), "")
+
+    def test_import_card_data_joins_by_normalized_name(self):
+        """Local 17Lands-style stats and Scryfall-style metadata should join by normalized name."""
+        from card_data_importer import join_card_data, normalize_card_name
+
+        stats_rows = [
+            {"Name": "Llanowar Elves", "GIH WR": "58.2", "normalized_name": normalize_card_name("Llanowar Elves")},
+            {"Name": "Only In Stats", "GIH WR": "50.0", "normalized_name": normalize_card_name("Only In Stats")},
+        ]
+        metadata_rows = [
+            {"name": "llanowar elves", "mana_cost": "{G}", "normalized_name": normalize_card_name("llanowar elves")},
+            {"name": "Only In Metadata", "mana_cost": "{1}{G}", "normalized_name": normalize_card_name("Only In Metadata")},
+        ]
+
+        joined = join_card_data(stats_rows, metadata_rows)
+        summary = joined["summary"]
+
+        self.assertEqual(summary["stat_rows"], 2)
+        self.assertEqual(summary["metadata_rows"], 2)
+        self.assertEqual(summary["matched_cards"], 1)
+        self.assertEqual(summary["unmatched_stats_rows"], 1)
+        self.assertEqual(summary["unmatched_metadata_rows"], 1)
+        self.assertEqual(joined["combined_cards"][0]["name"], "llanowar elves")
+        self.assertEqual(joined["combined_cards"][0]["stats"]["GIH WR"], "58.2")
+
+    def test_import_card_data_loads_writes_and_summarizes_local_files(self):
+        """The local import helper should load CSV/JSON, write combined JSON, and return a summary."""
+        import json
+        import shutil
+        from pathlib import Path
+        from card_data_importer import import_local_card_data
+
+        tmp_path = Path(".test_card_import_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        try:
+            stats_path = tmp_path / "card_stats.csv"
+            metadata_path = tmp_path / "card_metadata.json"
+            output_path = tmp_path / "combined_cards.json"
+
+            stats_path.write_text("Name,GIH WR,IWD,ALSA,ATA,Games Played\nShock,57.1,0.9,2.85,3.70,1150\nStats Only,49.0,-1.0,8.0,9.0,20\n", encoding="utf-8")
+            metadata_path.write_text(json.dumps([
+                {"name": "shock", "mana_cost": "{R}", "colors": ["R"], "mana_value": 1, "type_line": "Instant"},
+                {"name": "Metadata Only", "mana_cost": "{2}{G}", "colors": ["G"], "mana_value": 3, "type_line": "Creature"},
+            ]), encoding="utf-8")
+
+            joined = import_local_card_data(stats_path, metadata_path, output_path, print_summary=False)
+            written = json.loads(output_path.read_text(encoding="utf-8"))
+        finally:
+            shutil.rmtree(tmp_path, ignore_errors=True)
+
+        self.assertEqual(joined["summary"]["matched_cards"], 1)
+        self.assertEqual(joined["summary"]["unmatched_stats_rows"], 1)
+        self.assertEqual(joined["summary"]["unmatched_metadata_rows"], 1)
+        self.assertEqual(written[0]["name"], "shock")
+        self.assertEqual(written[0]["metadata"]["mana_cost"], "{R}")
 if __name__ == "__main__":
     unittest.main()
+
+
+
 
