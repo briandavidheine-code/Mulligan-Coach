@@ -15,6 +15,7 @@ DEFAULT_OUTPUT_PATH = Path("data/combined_cards.json")
 DEFAULT_TAGGED_CARDS_PATH = Path("data/tagged_cards.json")
 DEFAULT_TAGGED_WIDE_CSV_PATH = Path("data/tagged_cards_wide.csv")
 DEFAULT_TAGGED_BY_TAG_CSV_PATH = Path("data/tagged_cards_by_tag.csv")
+DEFAULT_ROLE_AUDIT_REPORT_PATH = Path("data/role_audit_report.md")
 SCRYFALL_SEARCH_URL = "https://api.scryfall.com/cards/search"
 MIN_GIH_SAMPLE_SIZE = 1000
 
@@ -1211,6 +1212,191 @@ def export_tagged_cards_csv(
         print(f"By-tag CSV columns: {summary['by_tag_columns']}")
     return summary
 
+ROLE_AUDIT_SECTIONS = [
+    "Early Mana Access",
+    "Contextual / Restricted Mana",
+    "Basic Landcyclers",
+    "Smoothing Cards",
+    "Suspicious / Needs Review",
+    "High-Impact Untagged Cards",
+    "Low-Stat Tagged Cards",
+]
+
+
+def _number_or_none(value):
+    try:
+        if value is None or value == "":
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _markdown_text(value) -> str:
+    if value is None:
+        return "None"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return str(value)
+
+
+def _markdown_inline(value) -> str:
+    return _markdown_text(value).replace("|", "\\|").replace("\n", " ")
+
+
+def _card_stats_text(card: dict) -> str:
+    return f"GIH WR: {_markdown_text(card.get('GIH WR'))}; # GIH: {_markdown_text(card.get('# GIH'))}; OH WR: {_markdown_text(card.get('OH WR'))}; IIH: {_markdown_text(card.get('IIH'))}"
+
+
+def _card_audit_block(card: dict, extra_lines=None) -> list:
+    role_tags = card.get("role_tags") or []
+    role_details = card.get("role_details") or {}
+    lines = [
+        f"- **{_markdown_inline(card.get('name'))}** - {_markdown_inline(card.get('display_cost'))} - {_markdown_inline(card.get('type_line'))}",
+        f"  - Stats: {_card_stats_text(card)}",
+        f"  - role_tags: {_markdown_text(role_tags)}",
+        f"  - role_details: `{_markdown_text(role_details)}`",
+    ]
+    for line in extra_lines or []:
+        lines.append(f"  - {line}")
+    oracle_text = _markdown_text(card.get("oracle_text"))
+    lines.extend([
+        "  - oracle_text:",
+        "",
+        "    ```text",
+        *[f"    {line}" for line in oracle_text.splitlines()],
+        "    ```",
+    ])
+    return lines
+
+
+def _mana_extra_lines(card: dict) -> list:
+    mana_ability = card.get("role_details", {}).get("mana_ability", {})
+    lines = []
+    for field in ["scope", "timing", "produces", "restrictions", "early_mana_access"]:
+        if field in mana_ability:
+            lines.append(f"{field}: {_markdown_text(mana_ability.get(field))}")
+    return lines
+
+
+def _basic_landcycler_extra_lines(card: dict) -> list:
+    detail = card.get("role_details", {}).get("basic_landcycling", {})
+    if not detail:
+        return []
+    return [f"basic_landcycling_cost: {_markdown_text(detail.get('cost'))}"]
+
+
+def suspicious_role_audit_reasons(card: dict) -> list:
+    role_tags = card.get("role_tags") or []
+    role_details = card.get("role_details") or {}
+    mana_ability = role_details.get("mana_ability") or {}
+    oracle_text = card.get("oracle_text") or ""
+    oracle_folded = oracle_text.casefold()
+    mana_value = _number_or_none(card.get("mana_value"))
+    reasons = []
+
+    if ("mana_dork" in role_tags or "mana_rock" in role_tags) and not mana_ability:
+        reasons.append("mana tag is present but role_details.mana_ability is missing")
+    if card.get("opening_hand_relevance") == "mana_access" and not mana_ability.get("early_mana_access") and "basic_landcycler" not in role_tags:
+        reasons.append("opening_hand_relevance is mana_access without early mana or basic landcycling")
+    if mana_value is not None and mana_value >= 4 and card.get("opening_hand_relevance") == "mana_access":
+        reasons.append("mana_value is 4 or greater but opening_hand_relevance is mana_access")
+    if not role_tags and any(pattern in oracle_folded for pattern in ["draw", "scry", "surveil", "search your library", "add one mana", "{t}: add", "treasure", "basic landcycling"]):
+        reasons.append("no role_tags but oracle text contains a tag-like phrase")
+    if mana_ability.get("scope") == "conditional_unknown":
+        reasons.append("mana_ability scope is conditional_unknown")
+    if "can't be spent" in oracle_folded and not mana_ability.get("restrictions"):
+        reasons.append("oracle text contains can't be spent but restrictions are missing")
+    return reasons
+
+
+def build_role_audit_sections(cards: list) -> dict:
+    smoothing_tags = {"card_draw", "rummage_or_loot", "surveil_or_scry", "library_selection"}
+    sections = {section: [] for section in ROLE_AUDIT_SECTIONS}
+
+    for card in cards:
+        role_tags = card.get("role_tags") or []
+        tag_set = set(role_tags)
+        role_details = card.get("role_details") or {}
+        mana_ability = role_details.get("mana_ability") or {}
+        gih_wr = _number_or_none(card.get("GIH WR"))
+        gih_count = _number_or_none(card.get("# GIH"))
+
+        if card.get("opening_hand_relevance") == "mana_access":
+            sections["Early Mana Access"].append(card)
+        if mana_ability and not mana_ability.get("early_mana_access"):
+            sections["Contextual / Restricted Mana"].append(card)
+        if "basic_landcycler" in tag_set:
+            sections["Basic Landcyclers"].append(card)
+        if tag_set & smoothing_tags:
+            sections["Smoothing Cards"].append(card)
+
+        reasons = suspicious_role_audit_reasons(card)
+        if reasons:
+            suspicious_card = dict(card)
+            suspicious_card["audit_reasons"] = reasons
+            sections["Suspicious / Needs Review"].append(suspicious_card)
+        if not role_tags and gih_wr is not None and gih_count is not None and gih_wr >= 60.0 and gih_count >= 1000:
+            sections["High-Impact Untagged Cards"].append(card)
+        if role_tags and gih_wr is not None and gih_count is not None and gih_wr <= 50.0 and gih_count >= 1000:
+            sections["Low-Stat Tagged Cards"].append(card)
+
+    for section_cards in sections.values():
+        section_cards.sort(key=lambda card: (-(card.get("# GIH") or 0), card.get("name") or ""))
+    return sections
+
+
+def render_role_audit_report(cards: list) -> str:
+    sections = build_role_audit_sections(cards)
+    lines = [
+        "# Role Audit Report",
+        "",
+        f"Loaded {len(cards)} tagged cards.",
+        "",
+    ]
+    for section in ROLE_AUDIT_SECTIONS:
+        section_cards = sections[section]
+        lines.extend([f"## {section}", "", f"Count: {len(section_cards)}", ""])
+        if not section_cards:
+            lines.extend(["No cards found.", ""])
+            continue
+        for card in section_cards:
+            extra_lines = []
+            if section == "Contextual / Restricted Mana":
+                extra_lines.extend(_mana_extra_lines(card))
+            elif section == "Basic Landcyclers":
+                extra_lines.extend(_basic_landcycler_extra_lines(card))
+            elif section == "Suspicious / Needs Review":
+                extra_lines.append(f"audit_reasons: {_markdown_text(card.get('audit_reasons'))}")
+                extra_lines.extend(_mana_extra_lines(card))
+            lines.extend(_card_audit_block(card, extra_lines=extra_lines))
+            lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def export_role_audit_report(
+    input_path=DEFAULT_TAGGED_CARDS_PATH,
+    output_path=DEFAULT_ROLE_AUDIT_REPORT_PATH,
+    print_summary=True,
+) -> dict:
+    cards = load_combined_cards(input_path)
+    report = render_role_audit_report(cards)
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(report, encoding="utf-8")
+    sections = build_role_audit_sections(cards)
+    summary = {
+        "loaded_cards": len(cards),
+        "output_path": str(output_path).replace("\\", "/"),
+        "sections": {section: len(sections[section]) for section in ROLE_AUDIT_SECTIONS},
+    }
+    if print_summary:
+        print(f"Loaded {summary['loaded_cards']} tagged cards")
+        print(f"Wrote {summary['output_path']}")
+        print("Sections:")
+        for section in ROLE_AUDIT_SECTIONS:
+            print(f"- {section}: {summary['sections'][section]}")
+    return summary
 def load_combined_cards(path=DEFAULT_OUTPUT_PATH) -> list:
     with open(path, encoding="utf-8") as json_file:
         return json.load(json_file)
@@ -1284,9 +1470,11 @@ def parse_args(args=None):
     parser.add_argument("--lookup-card", metavar="CARD_NAME", help="Look up a card in the combined card database")
     parser.add_argument("--tag-card-roles", action="store_true", help="Tag combined cards with conservative role labels")
     parser.add_argument("--export-tagged-csv", action="store_true", help="Export tagged card data to a human-friendly CSV")
+    parser.add_argument("--export-role-audit", action="store_true", help="Export a markdown audit report for tagged card roles")
     parser.add_argument("--tagged-output", default=str(DEFAULT_TAGGED_CARDS_PATH), help="Path for role-tagged card database JSON")
     parser.add_argument("--tagged-wide-csv-output", default=str(DEFAULT_TAGGED_WIDE_CSV_PATH), help="Path for tagged wide CSV export")
     parser.add_argument("--tagged-by-tag-csv-output", default=str(DEFAULT_TAGGED_BY_TAG_CSV_PATH), help="Path for tagged by-tag CSV export")
+    parser.add_argument("--role-audit-output", default=str(DEFAULT_ROLE_AUDIT_REPORT_PATH), help="Path for tagged role audit markdown report")
     parser.add_argument("--stats-input", default=str(DEFAULT_STATS_PATH), help="Path to 17Lands card stats CSV")
     parser.add_argument("--processed-output", default=str(DEFAULT_PROCESSED_CARDS_PATH), help="Path for processed card metadata JSON")
     parser.add_argument("--combined-output", default=str(DEFAULT_OUTPUT_PATH), help="Path for combined card database JSON")
@@ -1315,6 +1503,8 @@ def main(args=None) -> int:
         tag_card_roles_file(input_path=Path(parsed.combined_output), output_path=Path(parsed.tagged_output))
     elif parsed.export_tagged_csv:
         export_tagged_cards_csv(input_path=Path(parsed.tagged_output), wide_output_path=Path(parsed.tagged_wide_csv_output), by_tag_output_path=Path(parsed.tagged_by_tag_csv_output))
+    elif parsed.export_role_audit:
+        export_role_audit_report(input_path=Path(parsed.tagged_output), output_path=Path(parsed.role_audit_output))
     else:
         summarize_card_stats()
     return 0

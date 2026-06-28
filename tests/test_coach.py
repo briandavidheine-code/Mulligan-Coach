@@ -1471,6 +1471,134 @@ class TestMulliganCoach(unittest.TestCase):
         rows = tagged_card_to_by_tag_csv_rows(self._tagged_csv_fixture()[1])
 
         self.assertEqual(rows, [])
+    def _role_audit_fixture(self):
+        return [
+            {
+                "name": "Missing Detail Dork",
+                "display_cost": "1G",
+                "mana_value": 2,
+                "type_line": "Creature - Elf",
+                "oracle_text": "{T}: Add {G}.",
+                "GIH WR": 55.0,
+                "# GIH": 1500,
+                "OH WR": 54.0,
+                "IIH": 1.2,
+                "role_tags": ["mana_dork"],
+                "role_details": {},
+                "opening_hand_relevance": "context",
+            },
+            {
+                "name": "Strong Vanilla",
+                "display_cost": "2R",
+                "mana_value": 3,
+                "type_line": "Creature - Hero",
+                "oracle_text": "First strike.",
+                "GIH WR": 61.0,
+                "# GIH": 2200,
+                "OH WR": 58.0,
+                "IIH": 4.4,
+                "role_tags": [],
+                "role_details": {},
+            },
+            {
+                "name": "Weak Cycler",
+                "display_cost": "4G",
+                "mana_value": 5,
+                "type_line": "Creature - Dinosaur",
+                "oracle_text": "Basic landcycling {2}.",
+                "GIH WR": 49.5,
+                "# GIH": 1700,
+                "OH WR": 48.0,
+                "IIH": -1.1,
+                "role_tags": ["basic_landcycler", "tutor_land"],
+                "role_details": {"basic_landcycling": {"cost": 2}},
+                "opening_hand_relevance": "mana_access",
+            },
+            {
+                "name": "Smooth Draw",
+                "display_cost": "1U",
+                "mana_value": 2,
+                "type_line": "Instant",
+                "oracle_text": "Draw a card.",
+                "GIH WR": 53.0,
+                "# GIH": 1300,
+                "OH WR": 52.0,
+                "IIH": 0.8,
+                "role_tags": ["card_draw"],
+                "role_details": {},
+                "opening_hand_relevance": "smoothing",
+            },
+        ]
+
+    def _write_role_audit_fixture(self):
+        import json
+        import shutil
+        from pathlib import Path
+
+        tmp_path = Path(".test_role_audit_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        input_path = tmp_path / "tagged_cards.json"
+        output_path = tmp_path / "role_audit_report.md"
+        input_path.write_text(json.dumps(self._role_audit_fixture()), encoding="utf-8")
+        return input_path, output_path
+
+    def test_export_role_audit_creates_markdown_report(self):
+        from card_data_importer import export_role_audit_report
+
+        input_path, output_path = self._write_role_audit_fixture()
+
+        summary = export_role_audit_report(input_path=input_path, output_path=output_path, print_summary=False)
+
+        self.assertTrue(output_path.exists())
+        self.assertEqual(summary["output_path"], str(output_path).replace("\\", "/"))
+        self.assertIn("Early Mana Access", summary["sections"])
+
+    def test_export_role_audit_suspicious_catches_missing_mana_ability(self):
+        from card_data_importer import export_role_audit_report
+
+        input_path, output_path = self._write_role_audit_fixture()
+        export_role_audit_report(input_path=input_path, output_path=output_path, print_summary=False)
+        report = output_path.read_text(encoding="utf-8")
+
+        self.assertIn("## Suspicious / Needs Review", report)
+        self.assertIn("Missing Detail Dork", report)
+        self.assertIn("mana tag is present but role_details.mana_ability is missing", report)
+
+    def test_export_role_audit_high_impact_untagged(self):
+        from card_data_importer import export_role_audit_report
+
+        input_path, output_path = self._write_role_audit_fixture()
+        export_role_audit_report(input_path=input_path, output_path=output_path, print_summary=False)
+        report = output_path.read_text(encoding="utf-8")
+
+        self.assertIn("## High-Impact Untagged Cards", report)
+        self.assertIn("Strong Vanilla", report)
+        self.assertIn("GIH WR: 61.0", report)
+
+    def test_export_role_audit_low_stat_tagged(self):
+        from card_data_importer import export_role_audit_report
+
+        input_path, output_path = self._write_role_audit_fixture()
+        export_role_audit_report(input_path=input_path, output_path=output_path, print_summary=False)
+        report = output_path.read_text(encoding="utf-8")
+
+        self.assertIn("## Low-Stat Tagged Cards", report)
+        self.assertIn("Weak Cycler", report)
+        self.assertIn("GIH WR: 49.5", report)
+
+    def test_export_role_audit_includes_oracle_text(self):
+        from card_data_importer import export_role_audit_report
+
+        input_path, output_path = self._write_role_audit_fixture()
+        export_role_audit_report(input_path=input_path, output_path=output_path, print_summary=False)
+        report = output_path.read_text(encoding="utf-8")
+
+        self.assertIn("oracle_text:", report)
+        self.assertIn("Draw a card.", report)
+        self.assertIn("Basic landcycling {2}.", report)
     def _sample_scryfall_page(self, data, has_more=False, next_page=None):
         page = {"object": "list", "data": data, "has_more": has_more}
         if next_page:
