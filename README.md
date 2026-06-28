@@ -1,109 +1,101 @@
 # Mulligan Coach
 
-Mulligan Coach is a beginner-friendly Python CLI for evaluating Magic: The Gathering Limited opening hands. It uses a small sample red-green deck, accepts a seven-card opener, and explains whether the hand looks like a keep or mulligan.
+Mulligan Coach is a Python command-line tool for evaluating Magic: The Gathering Limited opening hands. It helps a player decide whether a seven-card hand is likely to be a keep or mulligan by showing the hand's mana, color, curve, and card-access risks.
 
-The tool is designed for capstone demonstration: the logic is visible, testable, and focused on practical opening-hand questions like mana, colors, curve, and early access to key cards.
+The project is built for a capstone demo: the evaluator is small enough to inspect, the output has both compact and detailed modes, and the data pipeline demonstrates how real card data can be imported, normalized, tagged, and audited.
 
 ## Project Purpose
 
-Limited mulligan decisions are difficult because a hand can look playable while still hiding important risks:
+Limited mulligan decisions are hard because a hand can look playable while still hiding important problems:
 
-- not drawing the next land on time
+- missing early land drops
 - missing a required color
-- having double-pip cards without enough sources
-- relying on a mana creature that is not currently castable
-- keeping a hand with too much expensive top end
+- needing double-color mana such as `GG` or `RR`
+- relying on a mana creature that cannot currently be cast
+- keeping too many expensive cards
 
-Mulligan Coach makes those risks explicit. It evaluates opening-hand functionality and summarizes the main reasons behind the recommendation.
+Mulligan Coach turns those risks into a clear report and recommendation.
 
-Important limitation: this project does not fully solve London mulligan bottom-card decisions yet.
+## Run The Evaluator
 
-## How To Run
-
-From the repository root:
+From the repository root, run compact mode:
 
 ```bash
 py -3 main.py
 ```
 
-This runs the default compact report.
-
-To see the full detailed math/debug report:
+Run the detailed HAND MATH REPORT:
 
 ```bash
 py -3 main.py --verbose
 ```
 
-To run the tests:
+The CLI accepts seven cards as menu numbers or card names:
+
+```text
+1,2,3,4,5,6,7
+Forest, Mountain, Llanowar Elves, Shock, Centaur Courser, Colossal Dreadmaw, Volcanic Dragon
+```
+
+Optional play/draw prefixes control compact probability output:
+
+```text
+p 1,2,3,4,5,6,7
+d 1,2,3,4,5,6,7
+```
+
+- `p` shows play-side compact odds.
+- `d` shows draw-side compact odds.
+- no prefix shows both play and draw odds.
+
+## Run Tests
 
 ```bash
 py -3 -m unittest tests/test_coach.py
 ```
 
-## Example Hand Input
+## Card Data Importer
 
-The CLI prints the available cards with menu numbers. You can enter either card numbers or card names.
+The evaluator currently uses the sample deck and its local metadata. The importer is a separate audited data layer for collecting and reviewing richer card information.
 
-Number input:
+Common importer commands:
 
-```text
-1, 2, 3, 4, 5, 6, 7
+```bash
+py -3 card_data_importer.py
+py -3 card_data_importer.py --fetch-scryfall msh
+py -3 card_data_importer.py --process-metadata
+py -3 card_data_importer.py --combine-card-data
+py -3 card_data_importer.py --audit-combined-data
+py -3 card_data_importer.py --lookup-card "The Mind Stone"
+py -3 card_data_importer.py --tag-card-roles
+py -3 card_data_importer.py --export-tagged-csv
+py -3 card_data_importer.py --export-role-audit
 ```
 
-Card-name input:
+Generated data files:
 
-```text
-Forest, Mountain, Llanowar Elves, Shock, Centaur Courser, Colossal Dreadmaw, Volcanic Dragon
-```
+- `data/card_stats.csv`: local 17Lands card statistics input.
+- `data/card_metadata.json`: fetched Scryfall metadata.
+- `data/processed_cards.json`: normalized card records used by the importer.
+- `data/combined_cards.json`: joined 17Lands and Scryfall card database.
+- `data/tagged_cards.json`: combined cards with conservative role tags and role details.
+- `data/tagged_cards.csv`: compact tagged-card export.
+- `data/tagged_cards_wide.csv`: one-row-per-card CSV with tag columns.
+- `data/tagged_cards_by_tag.csv`: tag-focused CSV for review.
+- `data/role_audit_report.md`: human-readable role audit report.
 
-You can also add an optional play/draw prefix:
+## Current Limitations
 
-```text
-p 1, 2, 3, 4, 5, 6, 7
-d 1, 2, 3, 4, 5, 6, 7
-p: 1, 2, 3, 4, 5, 6, 7
-d: 1, 2, 3, 4, 5, 6, 7
-```
+- The tool evaluates opening-hand functionality, not full gameplay.
+- London mulligan bottom-card decisions are not modeled.
+- Active `Llanowar Elves`-style mana access assumes the creature survives.
+- Combined bottleneck estimates are explanatory summaries, not exact joint probabilities.
+- Role tags are audited data only; they are not wired into mulligan probability math yet.
 
-- `p` means on the play, so compact mode shows only play-side probabilities.
-- `d` means on the draw, so compact mode shows only draw-side probabilities.
-- no prefix shows both play and draw probabilities.
+## Future Work
 
-## Compact Vs Verbose
-
-Compact mode is the default. It focuses on the information most useful during a game:
-
-- keep or mulligan recommendation
-- confidence
-- deck-relative percentile
-- mana modifiers, active or inactive
-- main bottlenecks
-- key access problems
-
-Verbose mode keeps the full `HAND MATH REPORT`. It is intended for debugging, review, and explaining the model in more detail. It includes the detailed land-drop probabilities, generic land-count access, color-aware access, modifier-adjusted access, and on-curve / +1 / +2 timelines.
-
-## What The Tool Evaluates
-
-Mulligan Coach currently evaluates:
-
-- natural land-drop probabilities
-- color-aware card access
-- colored pip requirements such as `G`, `R`, `GG`, and `RR`
-- active and inactive mana modifiers
-- modifier-adjusted access for active `Llanowar Elves`-style mana creatures
-- on-curve, one-turn-late, and two-turn-late card access
-- deck-relative hand percentile for the sample deck
-
-## Limitations
-
-- The tool evaluates opening-hand functionality, not full game play.
-- It does not fully solve London mulligan bottom-card decisions yet.
-- The sample card metadata is mock/test metadata, not full Scryfall integration.
-- Modifier-adjusted access currently models active `Llanowar Elves`-style mana creatures.
-- Active `Llanowar Elves` calculations assume the Elf survives.
-- Combined bottleneck estimates are not exact joint probabilities; they report the more limiting of land access and color access.
-- Layered modifier comparisons are shown independently rather than as one fully stacked cumulative model.
-
-## Capstone Summary
-
-Mulligan Coach demonstrates a practical CLI application with parsing, probability helpers, recommendation logic, compact user-facing output, verbose diagnostic output, and unit tests. It turns a subjective Limited mulligan decision into a clear report about mana, colors, curve, and card access.
+- Connect audited role tags to the evaluator in a controlled way.
+- Expand modifier modeling beyond the current sample-deck cases.
+- Add London mulligan bottom-card recommendations.
+- Support custom deck imports for the evaluator.
+- Add more integration tests around importer outputs and role audits.
