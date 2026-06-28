@@ -878,5 +878,297 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(written[0]["name"], "shock")
         self.assertEqual(written[0]["stats"]["GIH WR"], 57.1)
         self.assertEqual(written[0]["metadata"]["mana_cost"], "{R}")
+    def _sample_scryfall_page(self, data, has_more=False, next_page=None):
+        page = {"object": "list", "data": data, "has_more": has_more}
+        if next_page:
+            page["next_page"] = next_page
+        return page
+
+    def test_scryfall_import_handles_pagination(self):
+        """Scryfall fetch should follow has_more and next_page until complete."""
+        from card_data_importer import fetch_scryfall_cards
+
+        calls = []
+        pages = {
+            "first": self._sample_scryfall_page(
+                [{"name": "First Card", "set": "msh"}],
+                has_more=True,
+                next_page="second",
+            ),
+            "second": self._sample_scryfall_page([{"name": "Second Card", "set": "msh"}]),
+        }
+
+        def fake_fetch(url):
+            calls.append(url)
+            return pages["first"] if len(calls) == 1 else pages[url]
+
+        cards = fetch_scryfall_cards("msh", fetch_page=fake_fetch)
+
+        self.assertEqual([card["name"] for card in cards], ["First Card", "Second Card"])
+        self.assertEqual(len(calls), 2)
+        self.assertIn("q=e%3Amsh", calls[0])
+        self.assertEqual(calls[1], "second")
+
+    def test_scryfall_import_preserves_key_metadata_fields(self):
+        """Scryfall metadata simplification should keep the fields this project needs."""
+        from card_data_importer import simplify_scryfall_card
+
+        card = simplify_scryfall_card({
+            "name": "Repulsor Blast",
+            "mana_cost": "{1}{R}",
+            "cmc": 2.0,
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "type_line": "Instant",
+            "oracle_text": "Repulsor Blast deals 3 damage to any target.",
+            "rarity": "common",
+            "set": "msh",
+            "collector_number": "101",
+            "layout": "normal",
+            "image_uris": {"normal": "ignored"},
+        })
+
+        self.assertEqual(card["name"], "Repulsor Blast")
+        self.assertEqual(card["mana_cost"], "{1}{R}")
+        self.assertEqual(card["cmc"], 2.0)
+        self.assertEqual(card["colors"], ["R"])
+        self.assertEqual(card["color_identity"], ["R"])
+        self.assertEqual(card["type_line"], "Instant")
+        self.assertEqual(card["oracle_text"], "Repulsor Blast deals 3 damage to any target.")
+        self.assertEqual(card["rarity"], "common")
+        self.assertEqual(card["set"], "msh")
+        self.assertEqual(card["collector_number"], "101")
+        self.assertEqual(card["layout"], "normal")
+        self.assertNotIn("image_uris", card)
+
+    def test_scryfall_import_preserves_card_faces(self):
+        """Multi-face cards should keep card_faces intact for later metadata handling."""
+        from card_data_importer import simplify_scryfall_card
+
+        faces = [
+            {"name": "Front", "mana_cost": "{W}", "oracle_text": "Front text."},
+            {"name": "Back", "mana_cost": "", "oracle_text": "Back text."},
+        ]
+        card = simplify_scryfall_card({
+            "name": "Front // Back",
+            "layout": "transform",
+            "card_faces": faces,
+        })
+
+        self.assertEqual(card["card_faces"], faces)
+        self.assertEqual(card["layout"], "transform")
+
+    def test_scryfall_import_preserves_hybrid_mana_symbols(self):
+        """Hybrid mana symbols should be preserved exactly as Scryfall reports them."""
+        from card_data_importer import simplify_scryfall_card
+
+        card = simplify_scryfall_card({
+            "name": "Hybrid Hero",
+            "mana_cost": "{R/G}{R/G}",
+            "colors": ["R", "G"],
+            "color_identity": ["R", "G"],
+        })
+
+        self.assertEqual(card["mana_cost"], "{R/G}{R/G}")
+
+    def test_scryfall_import_summary_counts(self):
+        """Scryfall summary should count mana costs, faces, and missing parent oracle text."""
+        from card_data_importer import build_scryfall_metadata_summary
+
+        cards = [
+            {"name": "Normal", "mana_cost": "{G}", "oracle_text": "Text."},
+            {"name": "Land", "oracle_text": "Tap: Add {G}."},
+            {"name": "Faced", "card_faces": [{"oracle_text": "Face text."}]},
+        ]
+
+        summary = build_scryfall_metadata_summary(cards, output_path="data/card_metadata.json")
+
+        self.assertEqual(summary["loaded_cards"], 3)
+        self.assertEqual(summary["cards_with_mana_cost"], 1)
+        self.assertEqual(summary["cards_with_card_faces"], 1)
+        self.assertEqual(summary["cards_missing_oracle_text"], 1)
+        self.assertEqual(summary["output_path"], "data/card_metadata.json")
+
+    def test_scryfall_import_writes_metadata_to_provided_output_path(self):
+        """Scryfall import should write card_metadata JSON to the caller-provided path."""
+        import json
+        import shutil
+        from pathlib import Path
+        from card_data_importer import import_scryfall_metadata
+
+        tmp_path = Path(".test_scryfall_import_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        output_path = tmp_path / "card_metadata.json"
+
+        def fake_fetch(_url):
+            return self._sample_scryfall_page([
+                {
+                    "name": "Hybrid Hero",
+                    "mana_cost": "{R/G}",
+                    "cmc": 1.0,
+                    "colors": ["R", "G"],
+                    "color_identity": ["R", "G"],
+                    "type_line": "Creature - Hero",
+                    "oracle_text": "Hybrid text.",
+                    "rarity": "uncommon",
+                    "set": "msh",
+                    "collector_number": "42",
+                    "layout": "normal",
+                }
+            ])
+
+        result = import_scryfall_metadata("msh", output_path=output_path, fetch_page=fake_fetch, print_summary=False)
+        written = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(result["summary"]["loaded_cards"], 1)
+        self.assertEqual(result["summary"]["output_path"], str(output_path).replace("\\", "/"))
+        self.assertEqual(written[0]["name"], "Hybrid Hero")
+        self.assertEqual(written[0]["mana_cost"], "{R/G}")
+    def test_processed_metadata_display_cost_converts_scryfall_symbols(self):
+        """Display cost should compact Scryfall symbols while preserving hybrid slash text."""
+        from card_data_importer import display_mana_cost
+
+        self.assertEqual(display_mana_cost("{3}{R/G}"), "3R/G")
+
+    def test_processed_metadata_land_display_cost_is_land(self):
+        """Lands with no mana cost should display as Land."""
+        from card_data_importer import process_card_metadata_record
+
+        card = process_card_metadata_record({
+            "name": "Training Grounds",
+            "type_line": "Land",
+            "cmc": 0.0,
+        })
+
+        self.assertEqual(card["display_cost"], "Land")
+        self.assertEqual(card["mana_cost"], "")
+
+    def test_processed_metadata_type_flags(self):
+        """Processed records should expose basic type flags for app use."""
+        from card_data_importer import process_card_metadata_record
+
+        creature = process_card_metadata_record({
+            "name": "Heroic Recruit",
+            "mana_cost": "{1}{G}",
+            "type_line": "Creature - Hero",
+        })
+        land = process_card_metadata_record({
+            "name": "City Street",
+            "type_line": "Artifact Land",
+        })
+
+        self.assertTrue(creature["is_creature"])
+        self.assertFalse(creature["is_land"])
+        self.assertTrue(creature["is_spell"])
+        self.assertTrue(land["is_land"])
+        self.assertTrue(land["is_artifact"])
+        self.assertFalse(land["is_spell"])
+
+    def test_processed_metadata_uses_front_face_fallback(self):
+        """Missing parent mana, type, and text should fall back to the front face."""
+        from card_data_importer import process_card_metadata_record
+
+        faces = [
+            {
+                "name": "Front Hero",
+                "mana_cost": "{2}{W}",
+                "type_line": "Creature - Hero",
+                "oracle_text": "Front face text.",
+            },
+            {
+                "name": "Back Hero",
+                "type_line": "Creature - Hero",
+                "oracle_text": "Back face text.",
+            },
+        ]
+        card = process_card_metadata_record({
+            "name": "Front Hero // Back Hero",
+            "cmc": 3.0,
+            "layout": "transform",
+            "card_faces": faces,
+        })
+
+        self.assertEqual(card["mana_cost"], "{2}{W}")
+        self.assertEqual(card["display_cost"], "2W")
+        self.assertEqual(card["type_line"], "Creature - Hero")
+        self.assertEqual(card["oracle_text"], "Front face text.")
+        self.assertEqual(card["card_faces"], faces)
+        self.assertTrue(card["is_creature"])
+
+    def test_processed_metadata_preserves_hybrid_mana(self):
+        """Hybrid mana should remain clearly hybrid in both raw and display costs."""
+        from card_data_importer import process_card_metadata_record
+
+        card = process_card_metadata_record({
+            "name": "Hybrid Hero",
+            "mana_cost": "{R/G}{R/G}",
+            "type_line": "Creature - Hero",
+        })
+
+        self.assertEqual(card["mana_cost"], "{R/G}{R/G}")
+        self.assertEqual(card["display_cost"], "R/GR/G")
+
+    def test_processed_metadata_writes_output_to_provided_path(self):
+        """Processing should write processed card records to the caller-provided path."""
+        import json
+        import shutil
+        from pathlib import Path
+        from card_data_importer import process_metadata_file
+
+        tmp_path = Path(".test_processed_cards_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        input_path = tmp_path / "card_metadata.json"
+        output_path = tmp_path / "processed_cards.json"
+        input_path.write_text(json.dumps([
+            {
+                "name": "Repulsor Blast",
+                "mana_cost": "{1}{R}",
+                "cmc": 2.0,
+                "colors": ["R"],
+                "color_identity": ["R"],
+                "type_line": "Instant",
+                "oracle_text": "Deal damage.",
+                "rarity": "common",
+                "set": "msh",
+                "collector_number": "101",
+                "layout": "normal",
+            }
+        ]), encoding="utf-8")
+
+        result = process_metadata_file(input_path=input_path, output_path=output_path, print_summary=False)
+        written = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(result["summary"]["processed_cards"], 1)
+        self.assertEqual(written[0]["name"], "Repulsor Blast")
+        self.assertEqual(written[0]["display_cost"], "1R")
+        self.assertTrue(written[0]["is_instant"])
+
+    def test_processed_metadata_summary_counts(self):
+        """Processed summary should count lands, creatures, faces, and missing fields."""
+        from card_data_importer import build_processed_cards_summary, process_card_metadata
+
+        raw_cards = [
+            {"name": "Land", "type_line": "Land", "oracle_text": "Tap: Add {G}."},
+            {"name": "Creature", "mana_cost": "{G}", "type_line": "Creature - Hero", "oracle_text": "Text."},
+            {"name": "Faced", "card_faces": [{"type_line": "Creature - Hero", "oracle_text": "Face text."}]},
+            {"name": "Blank", "type_line": "Sorcery"},
+        ]
+        processed = process_card_metadata(raw_cards)
+        summary = build_processed_cards_summary(raw_cards, processed, output_path="data/processed_cards.json")
+
+        self.assertEqual(summary["loaded_cards"], 4)
+        self.assertEqual(summary["processed_cards"], 4)
+        self.assertEqual(summary["lands"], 1)
+        self.assertEqual(summary["creatures"], 2)
+        self.assertEqual(summary["cards_with_card_faces"], 1)
+        self.assertEqual(summary["cards_missing_mana_cost"], 3)
+        self.assertEqual(summary["cards_missing_oracle_text"], 1)
+        self.assertEqual(summary["output_path"], "data/processed_cards.json")
 if __name__ == "__main__":
     unittest.main()
