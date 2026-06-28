@@ -947,13 +947,19 @@ Count: 63
 
 ## Suspicious / Needs Review
 
+Count: 0
+
+No cards found.
+
+## Known Context / Future Tags
+
 Count: 2
 
 - **The Masters of Evil** - 5B - Legendary Creature — Human Villain
   - Stats: GIH WR: 53.5; # GIH: 6075; OH WR: 48.5; IIH: 2.9
   - role_tags: []
   - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
+  - note: Plan tutor / archetype context; not current opening-hand smoothing.
   - oracle_text:
 
     ```text
@@ -965,7 +971,7 @@ Count: 2
   - Stats: GIH WR: 62.4; # GIH: 2943; OH WR: 59.2; IIH: 8.0
   - role_tags: []
   - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
+  - note: Artifact-creature tutor / buildaround context; not current opening-hand smoothing.
   - oracle_text:
 
     ```text

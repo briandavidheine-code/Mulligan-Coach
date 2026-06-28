@@ -1573,6 +1573,45 @@ class TestMulliganCoach(unittest.TestCase):
                 "role_details": {},
                 "opening_hand_relevance": "smoothing",
             },
+            {
+                "name": "The Masters of Evil",
+                "display_cost": "3B",
+                "mana_value": 4,
+                "type_line": "Enchantment",
+                "oracle_text": "Search your library for a Plan card, reveal it, then shuffle.",
+                "GIH WR": 52.0,
+                "# GIH": 1100,
+                "OH WR": 50.0,
+                "IIH": 0.2,
+                "role_tags": [],
+                "role_details": {},
+            },
+            {
+                "name": "Vision Quest",
+                "display_cost": "2U",
+                "mana_value": 3,
+                "type_line": "Sorcery",
+                "oracle_text": "Search your library for an artifact creature card, reveal it, then shuffle.",
+                "GIH WR": 51.0,
+                "# GIH": 1200,
+                "OH WR": 49.0,
+                "IIH": -0.1,
+                "role_tags": [],
+                "role_details": {},
+            },
+            {
+                "name": "Unreviewed Search",
+                "display_cost": "1G",
+                "mana_value": 2,
+                "type_line": "Sorcery",
+                "oracle_text": "Search your library for a card, then shuffle.",
+                "GIH WR": 52.0,
+                "# GIH": 1000,
+                "OH WR": 50.0,
+                "IIH": 0.0,
+                "role_tags": [],
+                "role_details": {},
+            },
         ]
 
     def _write_role_audit_fixture(self):
@@ -1644,6 +1683,42 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertIn("oracle_text:", report)
         self.assertIn("Draw a card.", report)
         self.assertIn("Basic landcycling {2}.", report)
+    def test_role_audit_reviewed_context_cards_are_not_suspicious(self):
+        from card_data_importer import build_role_audit_sections
+
+        sections = build_role_audit_sections(self._role_audit_fixture())
+        suspicious_names = {card["name"] for card in sections["Suspicious / Needs Review"]}
+
+        self.assertNotIn("The Masters of Evil", suspicious_names)
+        self.assertNotIn("Vision Quest", suspicious_names)
+
+    def test_role_audit_reviewed_context_cards_have_future_tag_section(self):
+        from card_data_importer import build_role_audit_sections
+
+        sections = build_role_audit_sections(self._role_audit_fixture())
+        future_cards = {card["name"]: card for card in sections["Known Context / Future Tags"]}
+
+        self.assertIn("The Masters of Evil", future_cards)
+        self.assertIn("Vision Quest", future_cards)
+        self.assertIn("Plan tutor", future_cards["The Masters of Evil"]["known_context_note"])
+        self.assertIn("Artifact-creature tutor", future_cards["Vision Quest"]["known_context_note"])
+
+    def test_role_audit_reviewed_context_cards_do_not_gain_opening_relevance(self):
+        from card_data_importer import build_role_audit_sections
+
+        sections = build_role_audit_sections(self._role_audit_fixture())
+        future_cards = {card["name"]: card for card in sections["Known Context / Future Tags"]}
+
+        self.assertNotIn("opening_hand_relevance", future_cards["The Masters of Evil"])
+        self.assertNotIn("opening_hand_relevance", future_cards["Vision Quest"])
+
+    def test_role_audit_unreviewed_search_still_suspicious(self):
+        from card_data_importer import build_role_audit_sections
+
+        sections = build_role_audit_sections(self._role_audit_fixture())
+        suspicious_names = {card["name"] for card in sections["Suspicious / Needs Review"]}
+
+        self.assertIn("Unreviewed Search", suspicious_names)
     def test_role_audit_basic_landcycler_high_mana_access_is_not_suspicious(self):
         from card_data_importer import suspicious_role_audit_reasons
 
@@ -1708,6 +1783,7 @@ class TestMulliganCoach(unittest.TestCase):
         }
 
         self.assertIn("no role_tags but oracle text contains a tag-like phrase", suspicious_role_audit_reasons(card))
+
     def _sample_scryfall_page(self, data, has_more=False, next_page=None):
         page = {"object": "list", "data": data, "has_more": has_more}
         if next_page:

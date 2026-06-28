@@ -1255,10 +1255,20 @@ ROLE_AUDIT_SECTIONS = [
     "Basic Landcyclers",
     "Smoothing Cards",
     "Suspicious / Needs Review",
+    "Known Context / Future Tags",
     "High-Impact Untagged Cards",
     "Low-Stat Tagged Cards",
 ]
 
+
+KNOWN_CONTEXT_FUTURE_TAGS = {
+    "the masters of evil": "Plan tutor / archetype context; not current opening-hand smoothing.",
+    "vision quest": "Artifact-creature tutor / buildaround context; not current opening-hand smoothing.",
+}
+
+
+def known_context_note(card: dict):
+    return KNOWN_CONTEXT_FUTURE_TAGS.get(normalize_card_name(card.get("name")))
 
 def _number_or_none(value):
     try:
@@ -1383,11 +1393,17 @@ def build_role_audit_sections(cards: list) -> dict:
         if tag_set & smoothing_tags:
             sections["Smoothing Cards"].append(card)
 
-        reasons = suspicious_role_audit_reasons(card)
-        if reasons:
-            suspicious_card = dict(card)
-            suspicious_card["audit_reasons"] = reasons
-            sections["Suspicious / Needs Review"].append(suspicious_card)
+        known_note = known_context_note(card)
+        if known_note:
+            known_card = dict(card)
+            known_card["known_context_note"] = known_note
+            sections["Known Context / Future Tags"].append(known_card)
+        else:
+            reasons = suspicious_role_audit_reasons(card)
+            if reasons:
+                suspicious_card = dict(card)
+                suspicious_card["audit_reasons"] = reasons
+                sections["Suspicious / Needs Review"].append(suspicious_card)
         if not role_tags and gih_wr is not None and gih_count is not None and gih_wr >= 60.0 and gih_count >= 1000:
             sections["High-Impact Untagged Cards"].append(card)
         if role_tags and gih_wr is not None and gih_count is not None and gih_wr <= 50.0 and gih_count >= 1000:
@@ -1421,6 +1437,8 @@ def render_role_audit_report(cards: list) -> str:
             elif section == "Suspicious / Needs Review":
                 extra_lines.append(f"audit_reasons: {_markdown_text(card.get('audit_reasons'))}")
                 extra_lines.extend(_mana_extra_lines(card))
+            elif section == "Known Context / Future Tags":
+                extra_lines.append(f"note: {_markdown_text(card.get('known_context_note'))}")
             lines.extend(_card_audit_block(card, extra_lines=extra_lines))
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"
