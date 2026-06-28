@@ -1035,6 +1035,51 @@ class TestMulliganCoach(unittest.TestCase):
         preview = build_top_combined_cards_preview(joined["combined_cards"], min_gih=1000, limit=10)
 
         self.assertEqual([card["name"] for card in preview], ["Best Eligible", "Second Eligible"])
+
+    def test_lookup_card_prints_selected_combined_fields(self):
+        """Lookup should print the user-facing fields from combined card data."""
+        import json
+        import shutil
+        from pathlib import Path
+        from card_data_importer import lookup_card
+
+        tmp_path = Path(".test_lookup_card_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        combined_path = tmp_path / "combined_cards.json"
+        combined_path.write_text(json.dumps([
+            {
+                "name": "Jennifer Walters",
+                "normalized_name": "jennifer walters",
+                "display_cost": "1W",
+                "mana_value": 2.0,
+                "type_line": "Legendary Creature - Human Advisor Hero",
+                "colors": ["W"],
+                "rarity": "rare",
+                "GIH WR": 65.1,
+                "# GIH": 2003,
+                "OH WR": 62.2,
+                "IIH": 8.4,
+                "oracle_text": "Test oracle text.",
+            }
+        ]), encoding="utf-8")
+
+        output = self._capture_output(lookup_card, "jennifer walters", combined_path)
+
+        self.assertIn("name: Jennifer Walters", output)
+        self.assertIn("display_cost: 1W", output)
+        self.assertIn("mana_value: 2.0", output)
+        self.assertIn("type_line: Legendary Creature - Human Advisor Hero", output)
+        self.assertIn("colors: W", output)
+        self.assertIn("rarity: rare", output)
+        self.assertIn("GIH WR: 65.1", output)
+        self.assertIn("# GIH: 2003", output)
+        self.assertIn("OH WR: 62.2", output)
+        self.assertIn("IIH: 8.4", output)
+        self.assertIn("oracle_text: Test oracle text.", output)
+
     def _sample_scryfall_page(self, data, has_more=False, next_page=None):
         page = {"object": "list", "data": data, "has_more": has_more}
         if next_page:

@@ -781,6 +781,50 @@ def combine_card_data(
         print_combined_card_data_summary(joined["summary"], preview_cards, output_path=output_path)
     return {**joined, "preview_cards": preview_cards}
 
+def load_combined_cards(path=DEFAULT_OUTPUT_PATH) -> list:
+    with open(path, encoding="utf-8") as json_file:
+        return json.load(json_file)
+
+
+def find_combined_card(cards: list, query: str):
+    normalized_query = normalize_card_name(query)
+    for card in cards:
+        if card.get("normalized_name") == normalized_query or normalize_card_name(card.get("name")) == normalized_query:
+            return card
+    return None
+
+
+def print_card_lookup(card: dict) -> None:
+    if card is None:
+        print("Card not found")
+        return
+
+    fields = [
+        ("name", "name"),
+        ("display_cost", "display_cost"),
+        ("mana_value", "mana_value"),
+        ("type_line", "type_line"),
+        ("colors", "colors"),
+        ("rarity", "rarity"),
+        ("GIH WR", "GIH WR"),
+        ("# GIH", "# GIH"),
+        ("OH WR", "OH WR"),
+        ("IIH", "IIH"),
+        ("oracle_text", "oracle_text"),
+    ]
+    for label, key in fields:
+        value = card.get(key)
+        if isinstance(value, list):
+            value = ", ".join(value)
+        print(f"{label}: {value}")
+
+
+def lookup_card(query: str, combined_path=DEFAULT_OUTPUT_PATH) -> dict:
+    cards = load_combined_cards(combined_path)
+    card = find_combined_card(cards, query)
+    print_card_lookup(card)
+    return card
+
 def audit_combined_data(stats_path=DEFAULT_STATS_PATH, metadata_path=DEFAULT_PROCESSED_CARDS_PATH) -> dict:
     stats_rows = load_card_stats(stats_path)
     metadata_rows = load_card_metadata(metadata_path)
@@ -796,6 +840,7 @@ def parse_args(args=None):
     parser.add_argument("--process-metadata", action="store_true", help="Process Scryfall metadata into app-friendly card records")
     parser.add_argument("--combine-card-data", action="store_true", help="Join 17Lands stats with processed metadata")
     parser.add_argument("--audit-combined-data", action="store_true", help="Audit 17Lands and processed metadata join quality")
+    parser.add_argument("--lookup-card", metavar="CARD_NAME", help="Look up a card in the combined card database")
     parser.add_argument("--stats-input", default=str(DEFAULT_STATS_PATH), help="Path to 17Lands card stats CSV")
     parser.add_argument("--processed-output", default=str(DEFAULT_PROCESSED_CARDS_PATH), help="Path for processed card metadata JSON")
     parser.add_argument("--combined-output", default=str(DEFAULT_OUTPUT_PATH), help="Path for combined card database JSON")
@@ -812,6 +857,8 @@ def main(args=None) -> int:
         combine_card_data(stats_path=Path(parsed.stats_input), metadata_path=Path(parsed.processed_output), output_path=Path(parsed.combined_output))
     elif parsed.audit_combined_data:
         audit_combined_data(stats_path=Path(parsed.stats_input), metadata_path=Path(parsed.processed_output))
+    elif parsed.lookup_card:
+        lookup_card(parsed.lookup_card, combined_path=Path(parsed.combined_output))
     else:
         summarize_card_stats()
     return 0
