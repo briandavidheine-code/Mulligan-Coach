@@ -1080,6 +1080,201 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertIn("IIH: 8.4", output)
         self.assertIn("oracle_text: Test oracle text.", output)
 
+    def _role_card(self, oracle_text="", type_line="Instant", is_creature=False, is_artifact=False, name="Role Card"):
+        return {
+            "name": name,
+            "normalized_name": name.casefold(),
+            "type_line": type_line,
+            "oracle_text": oracle_text,
+            "is_creature": is_creature,
+            "is_artifact": is_artifact,
+            "display_cost": "1G",
+            "mana_value": 2,
+            "colors": ["G"],
+            "rarity": "common",
+        }
+
+    def test_role_tags_detect_basic_landcycling(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("Basic landcycling {2}"))
+
+        self.assertIn("basic_landcycler", tags)
+
+    def test_role_tags_basic_landcycling_has_tutor_and_details(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("Basic landcycling {2} ({2}, Discard this card: Search your library for a basic land card.)")])[0]
+
+        self.assertIn("basic_landcycler", tagged["role_tags"])
+        self.assertIn("tutor_land", tagged["role_tags"])
+        self.assertEqual(tagged["role_details"]["basic_landcycling"]["cost"], 2)
+        self.assertEqual(tagged["role_details"]["basic_landcycling"]["target"], "basic land")
+        self.assertTrue(tagged["role_details"]["basic_landcycling"]["requires_mana_before_helping"])
+        self.assertEqual(tagged["opening_hand_relevance"], "mana_access")
+
+    def test_role_tags_opening_hand_relevance_direct(self):
+        from card_data_importer import tag_card_roles
+
+        tagged = tag_card_roles([self._role_card("If this card is in your opening hand, you may reveal it.")])[0]
+
+        self.assertEqual(tagged["opening_hand_relevance"], "direct")
+
+    def test_role_tags_opening_hand_relevance_smoothing(self):
+        from card_data_importer import tag_card_roles
+
+        draw_card = tag_card_roles([self._role_card("Draw a card.")])[0]
+        connive_card = tag_card_roles([self._role_card("Target creature connives.")])[0]
+        scry_card = tag_card_roles([self._role_card("Scry 2.")])[0]
+
+        self.assertEqual(draw_card["opening_hand_relevance"], "smoothing")
+        self.assertEqual(connive_card["opening_hand_relevance"], "smoothing")
+        self.assertEqual(scry_card["opening_hand_relevance"], "smoothing")
+
+    def test_role_tags_mana_and_conditional_details(self):
+        from card_data_importer import tag_card_roles
+
+        mana_card = tag_card_roles([self._role_card("{T}: Add {G}.", type_line="Creature - Elf", is_creature=True)])[0]
+        conditional_card = tag_card_roles([self._role_card("{T}: Add {R}. Spend this mana only to cast artifact spells.")])[0]
+
+        self.assertEqual(mana_card["role_details"]["mana_ability"]["raw_text"], "{T}: Add {G}.")
+        self.assertEqual(conditional_card["role_details"]["conditional_mana"]["raw_text"], "{T}: Add {R}. Spend this mana only to cast artifact spells.")
+
+    def test_role_tags_detect_mana_dork(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("{T}: Add {G}.", type_line="Creature - Elf", is_creature=True))
+
+        self.assertIn("mana_dork", tags)
+
+    def test_role_tags_detect_mana_rock(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("{T}: Add {C}.", type_line="Artifact", is_artifact=True))
+
+        self.assertIn("mana_rock", tags)
+
+    def test_role_tags_detect_conditional_mana_source(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("{T}: Add {R}. Spend this mana only to cast artifact spells."))
+
+        self.assertIn("conditional_mana_source", tags)
+
+    def test_role_tags_detect_treasure_maker(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("Create a Treasure token."))
+
+        self.assertIn("treasure_maker", tags)
+
+    def test_role_tags_detect_card_draw(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("Draw two cards."))
+
+        self.assertIn("card_draw", tags)
+
+    def test_role_tags_detect_connive_rummage_or_loot(self):
+        from card_data_importer import detect_role_tags
+
+        connive_tags = detect_role_tags(self._role_card("Target creature connives."))
+        rummage_tags = detect_role_tags(self._role_card("Discard a card, then draw a card."))
+
+        self.assertIn("rummage_or_loot", connive_tags)
+        self.assertIn("rummage_or_loot", rummage_tags)
+
+    def test_role_tags_detect_scry_or_surveil(self):
+        from card_data_importer import detect_role_tags
+
+        scry_tags = detect_role_tags(self._role_card("Scry 2."))
+        surveil_tags = detect_role_tags(self._role_card("Surveil 1."))
+
+        self.assertIn("surveil_or_scry", scry_tags)
+        self.assertIn("surveil_or_scry", surveil_tags)
+
+    def test_role_tags_detect_land_tutor_and_ramp(self):
+        from card_data_importer import detect_role_tags
+
+        tutor_tags = detect_role_tags(self._role_card("Search your library for a basic land card, reveal it, put it into your hand."))
+        ramp_tags = detect_role_tags(self._role_card("You may put a land card from your hand onto the battlefield."))
+
+        self.assertIn("tutor_land", tutor_tags)
+        self.assertIn("extra_land_or_ramp", ramp_tags)
+
+    def test_role_tags_detect_opening_hand_special(self):
+        from card_data_importer import detect_role_tags
+
+        tags = detect_role_tags(self._role_card("If this card is in your opening hand, you may reveal it."))
+
+        self.assertIn("opening_hand_special", tags)
+
+    def test_role_tags_write_tagged_output(self):
+        import json
+        import shutil
+        from pathlib import Path
+        from card_data_importer import tag_card_roles_file
+
+        tmp_path = Path(".test_tagged_cards_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        input_path = tmp_path / "combined_cards.json"
+        output_path = tmp_path / "tagged_cards.json"
+        input_path.write_text(json.dumps([
+            self._role_card("Basic landcycling {2}", name="Cycler"),
+            self._role_card("{T}: Add {G}.", type_line="Creature - Elf", is_creature=True, name="Dork"),
+        ]), encoding="utf-8")
+
+        result = tag_card_roles_file(input_path=input_path, output_path=output_path, print_summary=False)
+        written = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(result["summary"]["loaded_cards"], 2)
+        self.assertIn("basic_landcycler", written[0]["role_tags"])
+        self.assertEqual(written[0]["role_details"]["basic_landcycling"]["cost"], 2)
+        self.assertEqual(written[0]["opening_hand_relevance"], "mana_access")
+        self.assertIn("mana_dork", written[1]["role_tags"])
+        self.assertEqual(written[1]["role_details"]["mana_ability"]["raw_text"], "{T}: Add {G}.")
+
+    def test_lookup_card_shows_role_tags_when_present(self):
+        import json
+        import shutil
+        from pathlib import Path
+        from card_data_importer import lookup_card
+
+        tmp_path = Path(".test_lookup_tagged_tmp")
+        if tmp_path.exists():
+            shutil.rmtree(tmp_path)
+        tmp_path.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        tagged_path = tmp_path / "tagged_cards.json"
+        tagged_path.write_text(json.dumps([
+            {
+                "name": "Arc Reactor",
+                "normalized_name": "arc reactor",
+                "display_cost": "2",
+                "mana_value": 2,
+                "type_line": "Artifact",
+                "colors": [],
+                "rarity": "rare",
+                "GIH WR": 55.0,
+                "# GIH": 1200,
+                "OH WR": 54.0,
+                "IIH": 3.0,
+                "oracle_text": "{T}: Add {C}.",
+                "role_tags": ["mana_rock"],
+                "role_details": {"mana_ability": {"raw_text": "{T}: Add {C}."}},
+                "opening_hand_relevance": "mana_access",
+            }
+        ]), encoding="utf-8")
+
+        output = self._capture_output(lookup_card, "Arc Reactor", tagged_path)
+
+        self.assertIn("role_tags: mana_rock", output)
+        self.assertIn("role_details: {\"mana_ability\": {\"raw_text\": \"{T}: Add {C}.\"}}", output)
+        self.assertIn("opening_hand_relevance: mana_access", output)
+
     def _sample_scryfall_page(self, data, has_more=False, next_page=None):
         page = {"object": "list", "data": data, "has_more": has_more}
         if next_page:

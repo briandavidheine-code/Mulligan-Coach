@@ -11,6 +11,7 @@ DEFAULT_STATS_PATH = Path("data/card_stats.csv")
 DEFAULT_METADATA_PATH = Path("data/card_metadata.json")
 DEFAULT_PROCESSED_CARDS_PATH = Path("data/processed_cards.json")
 DEFAULT_OUTPUT_PATH = Path("data/combined_cards.json")
+DEFAULT_TAGGED_CARDS_PATH = Path("data/tagged_cards.json")
 SCRYFALL_SEARCH_URL = "https://api.scryfall.com/cards/search"
 MIN_GIH_SAMPLE_SIZE = 1000
 
@@ -781,6 +782,232 @@ def combine_card_data(
         print_combined_card_data_summary(joined["summary"], preview_cards, output_path=output_path)
     return {**joined, "preview_cards": preview_cards}
 
+ROLE_TAGS = [
+    "land",
+    "basic_landcycler",
+    "mana_dork",
+    "mana_rock",
+    "conditional_mana_source",
+    "treasure_maker",
+    "card_draw",
+    "rummage_or_loot",
+    "surveil_or_scry",
+    "cost_reduction",
+    "library_selection",
+    "tutor_land",
+    "extra_land_or_ramp",
+    "opening_hand_special",
+]
+
+ROLE_TAG_PREVIEW_TAGS = [
+    "basic_landcycler",
+    "mana_dork",
+    "mana_rock",
+    "treasure_maker",
+    "card_draw",
+    "rummage_or_loot",
+    "surveil_or_scry",
+    "tutor_land",
+    "extra_land_or_ramp",
+    "opening_hand_special",
+]
+
+
+def detect_role_tags(card: dict) -> list:
+    oracle_text = (card.get("oracle_text") or "").casefold()
+    type_line = (card.get("type_line") or "").casefold()
+    tags = []
+
+    if "land" in type_line:
+        tags.append("land")
+    if "basic landcycling" in oracle_text:
+        tags.append("basic_landcycler")
+    if card.get("is_creature") and "{t}: add" in oracle_text:
+        tags.append("mana_dork")
+    if card.get("is_artifact") and "{t}: add" in oracle_text:
+        tags.append("mana_rock")
+    if (
+        "spend this mana only" in oracle_text
+        or "activate only if" in oracle_text
+        or "if you control a basic land" in oracle_text
+    ):
+        tags.append("conditional_mana_source")
+    if "treasure token" in oracle_text:
+        tags.append("treasure_maker")
+    if re.search(r"draw (a|two|three|[0-9]+) cards?", oracle_text):
+        tags.append("card_draw")
+    if (
+        "draw a card, then discard" in oracle_text
+        or "discard a card, then draw" in oracle_text
+        or "connive" in oracle_text
+    ):
+        tags.append("rummage_or_loot")
+    if "scry" in oracle_text or "surveil" in oracle_text:
+        tags.append("surveil_or_scry")
+    if "costs {1} less" in oracle_text or "costs {2} less" in oracle_text or "improvise" in oracle_text:
+        tags.append("cost_reduction")
+    if "look at the top" in oracle_text and "put" in oracle_text and "into your hand" in oracle_text:
+        tags.append("library_selection")
+    if "search your library for a basic land" in oracle_text or "search your library for a land" in oracle_text:
+        tags.append("tutor_land")
+    if (
+        "put a land card from your hand onto the battlefield" in oracle_text
+        or "put a land card onto the battlefield" in oracle_text
+        or "you may play lands from" in oracle_text
+    ):
+        tags.append("extra_land_or_ramp")
+    if "opening hand" in oracle_text:
+        tags.append("opening_hand_special")
+
+    return tags
+
+
+def _extract_basic_landcycling_detail(oracle_text: str):
+    match = re.search(r"Basic landcycling \{([^}]+)\}", oracle_text or "", flags=re.IGNORECASE)
+    if not match:
+        return None
+    cost = match.group(1)
+    if cost.isdigit():
+        cost = int(cost)
+    return {
+        "cost": cost,
+        "target": "basic land",
+        "requires_mana_before_helping": True,
+    }
+
+
+def _extract_line_containing(oracle_text: str, patterns: list):
+    for line in (oracle_text or "").splitlines():
+        line_folded = line.casefold()
+        if any(pattern in line_folded for pattern in patterns):
+            return line.strip()
+    return None
+
+
+def build_role_details(card: dict, role_tags: list) -> dict:
+    oracle_text = card.get("oracle_text") or ""
+    details = {}
+
+    if "basic_landcycler" in role_tags:
+        detail = _extract_basic_landcycling_detail(oracle_text)
+        if detail:
+            details["basic_landcycling"] = detail
+
+    if "mana_dork" in role_tags or "mana_rock" in role_tags:
+        raw_text = _extract_line_containing(oracle_text, ["{t}: add"])
+        if raw_text:
+            details["mana_ability"] = {"raw_text": raw_text}
+
+    if "conditional_mana_source" in role_tags:
+        raw_text = _extract_line_containing(oracle_text, ["spend this mana only", "activate only if", "if you control a basic land"])
+        if raw_text:
+            details["conditional_mana"] = {"raw_text": raw_text}
+
+    return details
+
+
+def opening_hand_relevance(role_tags: list):
+    tags = set(role_tags)
+    if "opening_hand_special" in tags:
+        return "direct"
+    if tags & {"basic_landcycler", "mana_dork", "mana_rock", "tutor_land", "extra_land_or_ramp"}:
+        return "mana_access"
+    if tags & {"card_draw", "rummage_or_loot", "surveil_or_scry"}:
+        return "smoothing"
+    if tags:
+        return "context"
+    return None
+
+
+def tag_card_roles(cards: list) -> list:
+    tagged_cards = []
+    for card in cards:
+        tagged = dict(card)
+        role_tags = detect_role_tags(card)
+        tagged["role_tags"] = role_tags
+        tagged["role_details"] = build_role_details(card, role_tags)
+        relevance = opening_hand_relevance(role_tags)
+        if relevance:
+            tagged["opening_hand_relevance"] = relevance
+        else:
+            tagged.pop("opening_hand_relevance", None)
+        tagged_cards.append(tagged)
+    return tagged_cards
+
+def write_tagged_cards(cards: list, path=DEFAULT_TAGGED_CARDS_PATH) -> None:
+    output_path = Path(path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as json_file:
+        json.dump(cards, json_file, indent=2, sort_keys=True)
+        json_file.write("\n")
+
+
+def build_role_tag_summary(cards: list, output_path=DEFAULT_TAGGED_CARDS_PATH) -> dict:
+    counts = {tag: 0 for tag in ROLE_TAGS}
+    previews = {tag: [] for tag in ROLE_TAG_PREVIEW_TAGS}
+    basic_landcyclers = []
+    relevance_counts = {"mana_access": 0, "smoothing": 0, "direct": 0}
+
+    for card in cards:
+        for tag in card.get("role_tags", []):
+            counts[tag] += 1
+            if tag in previews and len(previews[tag]) < 10:
+                previews[tag].append(card.get("name"))
+        if "basic_landcycler" in card.get("role_tags", []):
+            basic_landcyclers.append({
+                "name": card.get("name"),
+                "cost": card.get("role_details", {}).get("basic_landcycling", {}).get("cost"),
+            })
+        relevance = card.get("opening_hand_relevance")
+        if relevance in relevance_counts:
+            relevance_counts[relevance] += 1
+
+    return {
+        "loaded_cards": len(cards),
+        "output_path": str(output_path).replace("\\", "/"),
+        "tag_counts": counts,
+        "previews": previews,
+        "basic_landcyclers": basic_landcyclers,
+        "relevance_counts": relevance_counts,
+    }
+
+
+def print_role_tag_summary(summary: dict) -> None:
+    print(f"Loaded {summary['loaded_cards']} combined cards")
+    print(f"Wrote {summary['output_path']}")
+    print("Role tag counts:")
+    for tag in ROLE_TAGS:
+        print(f"{tag}: {summary['tag_counts'][tag]}")
+    print()
+    print(f"Basic landcyclers: {summary['tag_counts']['basic_landcycler']}")
+    for card in summary["basic_landcyclers"]:
+        print(f"- {card['name']}: {card['cost']}")
+    print(f"Mana access cards: {summary['relevance_counts']['mana_access']}")
+    print(f"Smoothing cards: {summary['relevance_counts']['smoothing']}")
+    print(f"Direct opening-hand cards: {summary['relevance_counts']['direct']}")
+    print()
+    print("Role tag previews:")
+    for tag in ROLE_TAG_PREVIEW_TAGS:
+        names = summary["previews"][tag]
+        print(f"{tag}:")
+        if not names:
+            print("  No cards found")
+        for name in names:
+            print(f"  - {name}")
+
+def tag_card_roles_file(
+    input_path=DEFAULT_OUTPUT_PATH,
+    output_path=DEFAULT_TAGGED_CARDS_PATH,
+    print_summary=True,
+) -> dict:
+    cards = load_combined_cards(input_path)
+    tagged_cards = tag_card_roles(cards)
+    write_tagged_cards(tagged_cards, output_path)
+    summary = build_role_tag_summary(tagged_cards, output_path=output_path)
+    if print_summary:
+        print_role_tag_summary(summary)
+    return {"cards": tagged_cards, "summary": summary}
+
 def load_combined_cards(path=DEFAULT_OUTPUT_PATH) -> list:
     with open(path, encoding="utf-8") as json_file:
         return json.load(json_file)
@@ -812,15 +1039,26 @@ def print_card_lookup(card: dict) -> None:
         ("IIH", "IIH"),
         ("oracle_text", "oracle_text"),
     ]
+    if "role_tags" in card:
+        fields.append(("role_tags", "role_tags"))
+    if "role_details" in card:
+        fields.append(("role_details", "role_details"))
+    if "opening_hand_relevance" in card:
+        fields.append(("opening_hand_relevance", "opening_hand_relevance"))
     for label, key in fields:
         value = card.get(key)
         if isinstance(value, list):
             value = ", ".join(value)
+        elif isinstance(value, dict):
+            value = json.dumps(value, sort_keys=True)
         print(f"{label}: {value}")
 
 
 def lookup_card(query: str, combined_path=DEFAULT_OUTPUT_PATH) -> dict:
-    cards = load_combined_cards(combined_path)
+    lookup_path = Path(combined_path)
+    if lookup_path == DEFAULT_OUTPUT_PATH and DEFAULT_TAGGED_CARDS_PATH.exists():
+        lookup_path = DEFAULT_TAGGED_CARDS_PATH
+    cards = load_combined_cards(lookup_path)
     card = find_combined_card(cards, query)
     print_card_lookup(card)
     return card
@@ -841,6 +1079,8 @@ def parse_args(args=None):
     parser.add_argument("--combine-card-data", action="store_true", help="Join 17Lands stats with processed metadata")
     parser.add_argument("--audit-combined-data", action="store_true", help="Audit 17Lands and processed metadata join quality")
     parser.add_argument("--lookup-card", metavar="CARD_NAME", help="Look up a card in the combined card database")
+    parser.add_argument("--tag-card-roles", action="store_true", help="Tag combined cards with conservative role labels")
+    parser.add_argument("--tagged-output", default=str(DEFAULT_TAGGED_CARDS_PATH), help="Path for role-tagged card database JSON")
     parser.add_argument("--stats-input", default=str(DEFAULT_STATS_PATH), help="Path to 17Lands card stats CSV")
     parser.add_argument("--processed-output", default=str(DEFAULT_PROCESSED_CARDS_PATH), help="Path for processed card metadata JSON")
     parser.add_argument("--combined-output", default=str(DEFAULT_OUTPUT_PATH), help="Path for combined card database JSON")
@@ -859,6 +1099,8 @@ def main(args=None) -> int:
         audit_combined_data(stats_path=Path(parsed.stats_input), metadata_path=Path(parsed.processed_output))
     elif parsed.lookup_card:
         lookup_card(parsed.lookup_card, combined_path=Path(parsed.combined_output))
+    elif parsed.tag_card_roles:
+        tag_card_roles_file(input_path=Path(parsed.combined_output), output_path=Path(parsed.tagged_output))
     else:
         summarize_card_stats()
     return 0
