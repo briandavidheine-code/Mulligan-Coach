@@ -926,80 +926,7 @@ Count: 61
 
 ## Suspicious / Needs Review
 
-Count: 18
-
-- **Borough Backup** - 4W - Sorcery
-  - Stats: GIH WR: 59.8; # GIH: 23616; OH WR: 57.8; IIH: 1.1
-  - role_tags: ["basic_landcycler", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
-  - audit_reasons: ["mana_value is 4 or greater but opening_hand_relevance is mana_access"]
-  - oracle_text:
-
-    ```text
-    Create two 3/2 white Hero creature tokens with vigilance.
-    Basic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)
-    ```
-
-- **A.I.M. Scientists** - 3U - Creature — Human Scientist Villain
-  - Stats: GIH WR: 58.0; # GIH: 17633; OH WR: 56.3; IIH: 1.8
-  - role_tags: ["basic_landcycler", "card_draw", "rummage_or_loot", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
-  - audit_reasons: ["mana_value is 4 or greater but opening_hand_relevance is mana_access"]
-  - oracle_text:
-
-    ```text
-    When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)
-    Basic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)
-    ```
-
-- **Roxxon Brutes** - 4B - Creature — Human Berserker Villain
-  - Stats: GIH WR: 54.1; # GIH: 13554; OH WR: 51.6; IIH: 1.5
-  - role_tags: ["basic_landcycler", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
-  - audit_reasons: ["mana_value is 4 or greater but opening_hand_relevance is mana_access"]
-  - oracle_text:
-
-    ```text
-    Menace (This creature can't be blocked except by two or more creatures.)
-    Whenever you draw your second card each turn, put a +1/+1 counter on target creature.
-    Basic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)
-    ```
-
-- **Savage Land Dinosaur** - 4GG - Creature — Dinosaur
-  - Stats: GIH WR: 54.9; # GIH: 13236; OH WR: 52.9; IIH: -0.5
-  - role_tags: ["basic_landcycler", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
-  - audit_reasons: ["mana_value is 4 or greater but opening_hand_relevance is mana_access"]
-  - oracle_text:
-
-    ```text
-    Trample
-    Basic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)
-    ```
-
-- **Kree Sentinel** - 4R - Artifact Creature — Kree Robot Villain
-  - Stats: GIH WR: 53.6; # GIH: 11000; OH WR: 51.9; IIH: 0.6
-  - role_tags: ["basic_landcycler", "tutor_land"]
-  - role_details: `{"basic_landcycling": {"cost": 2, "requires_mana_before_helping": true, "target": "basic land"}}`
-  - audit_reasons: ["mana_value is 4 or greater but opening_hand_relevance is mana_access"]
-  - oracle_text:
-
-    ```text
-    Reach
-    Basic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)
-    ```
-
-- **Atlantean Cavalry** - 2U - Creature — Merfolk Soldier
-  - Stats: GIH WR: 53.6; # GIH: 6320; OH WR: 52.8; IIH: 2.5
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    Vigilance
-    Whenever you draw your second card each turn, put a +1/+1 counter on this creature.
-    ```
+Count: 4
 
 - **The Masters of Evil** - 5B - Legendary Creature — Human Villain
   - Stats: GIH WR: 53.5; # GIH: 6075; OH WR: 48.5; IIH: 2.9
@@ -1013,59 +940,6 @@ Count: 18
     {1}{B}, Discard this card: Search your library for a Plan card, reveal it, put it into your hand, then shuffle.
     ```
 
-- **Kid Loki** - U - Legendary Creature — God Hero Villain
-  - Stats: GIH WR: 54.1; # GIH: 5140; OH WR: 54.7; IIH: 1.6
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.
-    Whenever you draw your second card each turn, put a +1/+1 counter on Kid Loki.
-    ```
-
-- **The Super Hero Civil War** - 3RW - Enchantment — Saga
-  - Stats: GIH WR: 70.5; # GIH: 4572; OH WR: 68.2; IIH: 16.8
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    (As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
-    I — Gain control of up to two target creatures with total mana value 6 or less for as long as this Saga remains on the battlefield.
-    II — Creatures you control get +1/+1 and gain vigilance until end of turn.
-    III — Target creature you control fights up to one other target creature.
-    ```
-
-- **Super-Skrull** - 1BBB - Legendary Creature — Skrull Shapeshifter Villain
-  - Stats: GIH WR: 59.9; # GIH: 3679; OH WR: 56.3; IIH: 8.9
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    Flying
-    {2}{W}: Create a 0/4 colorless Wall creature token with defender.
-    {3}{G}: Super-Skrull gets +4/+4 until end of turn.
-    {4}{R}: Super-Skrull deals 4 damage to target creature.
-    {5}{U}: Target player draws four cards.
-    ```
-
-- **Super Intelligence** - U - Enchantment — Aura
-  - Stats: GIH WR: 53.2; # GIH: 2991; OH WR: 52.2; IIH: 3.1
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    Enchant creature
-    At the beginning of the upkeep of enchanted creature's controller, that player draws a card.
-    ```
-
 - **Vision Quest** - XUR - Sorcery
   - Stats: GIH WR: 62.4; # GIH: 2943; OH WR: 59.2; IIH: 8.0
   - role_tags: []
@@ -1075,32 +949,6 @@ Count: 18
 
     ```text
     Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.
-    ```
-
-- **Construct a Cosmic Cube** - 2B - Enchantment — Plan
-  - Stats: GIH WR: 49.7; # GIH: 2091; OH WR: 48.0; IIH: -0.6
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    Whenever you draw your second card each turn, create a 2/1 black Villain creature token with menace and put a plan counter on this enchantment.
-    When the seventh plan counter is put on this enchantment, sacrifice it. When you do, you control target opponent during their next turn. (You see all cards that player could see and make all decisions for them.)
-    ```
-
-- **World War Hulk** - 3GG - Enchantment — Saga
-  - Stats: GIH WR: 53.7; # GIH: 1944; OH WR: 51.7; IIH: 1.2
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    (As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
-    I — The next red or green creature spell you cast this turn can be cast without paying its mana cost.
-    II — Put three +1/+1 counters on target creature you control.
-    III — Choose target creature you control. Until end of turn, double its power and toughness and it gains trample.
     ```
 
 - **Bruce Banner** - U - Legendary Creature — Human Scientist Hero
@@ -1115,20 +963,6 @@ Count: 18
     {2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.
     ```
 
-- **The Coming of Galactus** - 2BBG - Enchantment — Saga
-  - Stats: GIH WR: 63.5; # GIH: 1720; OH WR: 62.6; IIH: 12.4
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    (As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)
-    I — Destroy up to one target nonland permanent.
-    II, III — Each opponent loses 2 life.
-    IV — Create Galactus, a legendary 16/16 black Elder Alien creature token with flying, trample, and "Whenever Galactus attacks, destroy target land."
-    ```
-
 - **Hex Magic** - 2R - Sorcery — Arcane
   - Stats: GIH WR: 45.8; # GIH: 706; OH WR: None; IIH: -3.8
   - role_tags: []
@@ -1138,18 +972,6 @@ Count: 18
 
     ```text
     Exile all the cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.
-    ```
-
-- **The Ten Rings** - 8 - Legendary Artifact
-  - Stats: GIH WR: None; # GIH: 254; OH WR: None; IIH: None
-  - role_tags: []
-  - role_details: `{}`
-  - audit_reasons: ["no role_tags but oracle text contains a tag-like phrase"]
-  - oracle_text:
-
-    ```text
-    Your maximum hand size is ten.
-    At the beginning of your end step, if you have fewer than ten cards in hand, draw cards equal to the difference.
     ```
 
 ## High-Impact Untagged Cards

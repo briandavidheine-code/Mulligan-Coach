@@ -1286,6 +1286,21 @@ def _basic_landcycler_extra_lines(card: dict) -> list:
     return [f"basic_landcycling_cost: {_markdown_text(detail.get('cost'))}"]
 
 
+def _has_untagged_role_phrase(oracle_text: str) -> bool:
+    oracle_folded = (oracle_text or "").casefold()
+    oracle_for_draw = oracle_folded.replace("after your draw step", "").replace("draw your second card", "")
+    draw_patterns = [
+        r"\bdraw (a|two|three|[0-9]+|x) cards?\b",
+        r"\bdraw that many cards\b",
+    ]
+    if any(re.search(pattern, oracle_for_draw) for pattern in draw_patterns):
+        return True
+    return any(
+        pattern in oracle_folded
+        for pattern in ["scry", "surveil", "search your library", "add one mana", "{t}: add", "treasure", "basic landcycling"]
+    )
+
+
 def suspicious_role_audit_reasons(card: dict) -> list:
     role_tags = card.get("role_tags") or []
     role_details = card.get("role_details") or {}
@@ -1299,9 +1314,9 @@ def suspicious_role_audit_reasons(card: dict) -> list:
         reasons.append("mana tag is present but role_details.mana_ability is missing")
     if card.get("opening_hand_relevance") == "mana_access" and not mana_ability.get("early_mana_access") and "basic_landcycler" not in role_tags:
         reasons.append("opening_hand_relevance is mana_access without early mana or basic landcycling")
-    if mana_value is not None and mana_value >= 4 and card.get("opening_hand_relevance") == "mana_access":
+    if mana_value is not None and mana_value >= 4 and card.get("opening_hand_relevance") == "mana_access" and "basic_landcycler" not in role_tags:
         reasons.append("mana_value is 4 or greater but opening_hand_relevance is mana_access")
-    if not role_tags and any(pattern in oracle_folded for pattern in ["draw", "scry", "surveil", "search your library", "add one mana", "{t}: add", "treasure", "basic landcycling"]):
+    if not role_tags and _has_untagged_role_phrase(oracle_text):
         reasons.append("no role_tags but oracle text contains a tag-like phrase")
     if mana_ability.get("scope") == "conditional_unknown":
         reasons.append("mana_ability scope is conditional_unknown")

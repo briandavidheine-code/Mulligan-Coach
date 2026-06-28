@@ -1599,6 +1599,70 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertIn("oracle_text:", report)
         self.assertIn("Draw a card.", report)
         self.assertIn("Basic landcycling {2}.", report)
+    def test_role_audit_basic_landcycler_high_mana_access_is_not_suspicious(self):
+        from card_data_importer import suspicious_role_audit_reasons
+
+        card = {
+            "name": "Expensive Cycler",
+            "mana_value": 6,
+            "oracle_text": "Basic landcycling {2}.",
+            "role_tags": ["basic_landcycler", "tutor_land"],
+            "role_details": {"basic_landcycling": {"cost": 2}},
+            "opening_hand_relevance": "mana_access",
+        }
+
+        reasons = suspicious_role_audit_reasons(card)
+
+        self.assertNotIn("mana_value is 4 or greater but opening_hand_relevance is mana_access", reasons)
+        self.assertNotIn("opening_hand_relevance is mana_access without early mana or basic landcycling", reasons)
+
+    def test_role_audit_saga_draw_step_reminder_is_not_missing_draw_tag(self):
+        from card_data_importer import suspicious_role_audit_reasons
+
+        card = {
+            "name": "Saga Reminder",
+            "oracle_text": "Read ahead. (As this Saga enters and after your draw step, add a lore counter.)",
+            "role_tags": [],
+            "role_details": {},
+        }
+
+        self.assertEqual(suspicious_role_audit_reasons(card), [])
+
+    def test_role_audit_second_draw_payoff_is_not_missing_card_draw(self):
+        from card_data_importer import suspicious_role_audit_reasons
+
+        card = {
+            "name": "Second Draw Payoff",
+            "oracle_text": "Whenever you draw your second card each turn, put a +1/+1 counter on this creature.",
+            "role_tags": [],
+            "role_details": {},
+        }
+
+        self.assertEqual(suspicious_role_audit_reasons(card), [])
+
+    def test_role_audit_real_untagged_draw_still_triggers_suspicion(self):
+        from card_data_importer import suspicious_role_audit_reasons
+
+        card = {
+            "name": "Untagged Draw",
+            "oracle_text": "Draw a card.",
+            "role_tags": [],
+            "role_details": {},
+        }
+
+        self.assertIn("no role_tags but oracle text contains a tag-like phrase", suspicious_role_audit_reasons(card))
+
+    def test_role_audit_real_untagged_search_still_triggers_suspicion(self):
+        from card_data_importer import suspicious_role_audit_reasons
+
+        card = {
+            "name": "Untagged Search",
+            "oracle_text": "Search your library for a card, then shuffle.",
+            "role_tags": [],
+            "role_details": {},
+        }
+
+        self.assertIn("no role_tags but oracle text contains a tag-like phrase", suspicious_role_audit_reasons(card))
     def _sample_scryfall_page(self, data, has_more=False, next_page=None):
         page = {"object": "list", "data": data, "has_more": has_more}
         if next_page:
