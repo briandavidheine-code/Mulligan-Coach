@@ -74,6 +74,63 @@ def parse_play_draw_prefix(user_input: str) -> tuple:
 
     return ("play" if prefix == "p" else "draw"), remaining
 
+def parse_hand_selection(deck: list, user_input: str) -> tuple:
+    """Parses one hand string using the same number/name syntax as interactive input."""
+    unique_cards = sorted(list(set(deck)))
+    play_draw, remaining_input = parse_play_draw_prefix(user_input)
+
+    if not remaining_input:
+        raise ValueError("Input cannot be empty.")
+
+    parts = [p.strip() for p in remaining_input.split(",")]
+    selected_cards = []
+    invalid_inputs = []
+
+    for part in parts:
+        if not part:
+            continue
+        if part.isdigit():
+            idx = int(part) - 1
+            if 0 <= idx < len(unique_cards):
+                selected_cards.append(unique_cards[idx])
+            else:
+                invalid_inputs.append(part)
+        else:
+            matched = None
+            for card in unique_cards:
+                if card.lower() == part.lower():
+                    matched = card
+                    break
+            if matched:
+                selected_cards.append(matched)
+            else:
+                invalid_inputs.append(part)
+
+    if invalid_inputs:
+        raise ValueError(f"Unknown card(s) or number(s): {', '.join(invalid_inputs)}")
+
+    if len(selected_cards) != 7:
+        raise ValueError(f"You selected {len(selected_cards)} cards. An opening hand must be exactly 7 cards.")
+
+    deck_counts = {}
+    for card in deck:
+        deck_counts[card] = deck_counts.get(card, 0) + 1
+
+    hand_counts = {}
+    for card in selected_cards:
+        hand_counts[card] = hand_counts.get(card, 0) + 1
+
+    insufficient = []
+    for card, qty in hand_counts.items():
+        if qty > deck_counts.get(card, 0):
+            insufficient.append(f"{card} (selected {qty}, but deck only has {deck_counts.get(card, 0)})")
+
+    if insufficient:
+        details = "; ".join(insufficient)
+        raise ValueError(f"Your hand contains more copies of a card than are in the deck: {details}")
+
+    return selected_cards, play_draw
+
 def get_hand_from_user(deck: list, return_play_draw: bool = False):
     """
     Prompts the user to enter a 7-card opening hand.
@@ -220,12 +277,48 @@ def format_compact_probabilities(play_value, draw_value, play_draw: str = None) 
         return f"{draw_value}% draw"
     return f"{play_value}% play / {draw_value}% draw"
 
+def get_basic_landcycling_cost(card_name: str):
+    meta = get_card_metadata(card_name)
+    if "basic_landcycler" not in meta.get("role_tags", []):
+        return None
+    details = meta.get("role_details", {}).get("basic_landcycling", {})
+    cost = details.get("cost")
+    return int(cost) if cost is not None else None
+
+
+def get_reachable_basic_landcyclers(hand: list) -> set:
+    hand_lands = sum(1 for card in hand if get_card_metadata(card)["is_land"])
+    reachable = set()
+    for card in hand:
+        cost = get_basic_landcycling_cost(card)
+        if cost is not None and hand_lands >= cost:
+            reachable.add(card)
+    return reachable
+
+
+def print_card_role_notes(hand: list) -> bool:
+    printed = False
+    seen = set()
+    for card in hand:
+        if card in seen:
+            continue
+        seen.add(card)
+        cost = get_basic_landcycling_cost(card)
+        if cost is None:
+            continue
+        if not printed:
+            print("\nCard Role Notes:")
+            printed = True
+        print(f"- {card} has Basic landcycling {{{cost}}}; if you can reach {cost} mana, it can find a basic land instead of needing to be cast as a {get_card_metadata(card)['mana_value']}-drop.")
+    return printed
+
 def print_compact_report(report: dict, result: dict, hand: list, play_draw: str = None):
     print("\n" + "=" * 60)
     print("HAND SUMMARY")
     print("=" * 60)
     print("\nMana Modifiers:")
     print_modifier_summary(report)
+    print_card_role_notes(hand)
 
     modifier_improvements = find_modifier_improvements(report)
     adjusted_access_by_name = {spell["name"]: spell for spell in report["modifier_adjusted_chances"]}
@@ -237,12 +330,16 @@ def print_compact_report(report: dict, result: dict, hand: list, play_draw: str 
     }
 
     features = result["hand_features"]
+    reachable_landcyclers = get_reachable_basic_landcyclers(hand)
     print("\nMain Bottleneck:")
     if features["missing_color_spells"]:
         collapsed = [format_card_count(card, qty) for card, qty in sorted(Counter(features["missing_color_spells"]).items())]
         print(f"- Missing color access: {', '.join(collapsed)}")
     elif features["future_mana_spells"]:
-        unresolved_mana_spells = [card for card in features["future_mana_spells"] if card not in modifier_accessible_names]
+        unresolved_mana_spells = [
+            card for card in features["future_mana_spells"]
+            if card not in modifier_accessible_names and card not in reachable_landcyclers
+        ]
         if unresolved_mana_spells:
             collapsed = [format_card_count(card, qty) for card, qty in sorted(Counter(unresolved_mana_spells).items())]
             print(f"- Needs more mana: {', '.join(collapsed)}")
@@ -282,7 +379,7 @@ def print_compact_report(report: dict, result: dict, hand: list, play_draw: str 
         printed = True
 
     for spell_name in features["future_mana_spells"]:
-        if spell_name in modifier_accessible_names:
+        if spell_name in modifier_accessible_names or spell_name in reachable_landcyclers:
             continue
         spell_meta = get_card_metadata(spell_name)
         if spell_meta["mana_value"] >= 6:
@@ -454,31 +551,7 @@ def print_coaching_and_technical_details(result: dict):
     print("=" * 60)
 
 
-def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Evaluate an MTG Limited opening hand.")
-    parser.add_argument("--verbose", action="store_true", help="Print the full detailed hand math report.")
-    parser.add_argument("--deck-file", default="data/sample_deck.txt", help="Path to a simple or Arena-export decklist file.")
-    return parser.parse_args(argv)
-
-
-def main(argv=None):
-    args = parse_args(argv)
-    display_welcome()
-
-    decklist_path = args.deck_file
-    try:
-        deck = parse_decklist(decklist_path)
-    except FileNotFoundError as e:
-        print(f"Error: Could not load decklist. {e}")
-        sys.exit(1)
-    except UnknownCardMetadataError as e:
-        print(f"Error: Could not load decklist. {e}")
-        sys.exit(1)
-
-    display_deck(deck, decklist_path)
-
-    hand, play_draw = get_hand_from_user(deck, return_play_draw=True)
-
+def print_evaluation_for_hand(deck: list, hand: list, play_draw: str = None, verbose: bool = False):
     print("\nEvaluating hand...")
     print("-" * 40)
     print_selected_hand(hand)
@@ -514,14 +587,71 @@ def main(argv=None):
 
     report = build_hand_math_report(deck, hand)
     if report:
-        if args.verbose:
+        if verbose:
             print_verbose_report(report)
         else:
             print_compact_report(report, result, hand, play_draw=play_draw)
 
-    if args.verbose:
+    if verbose:
         print_coaching_and_technical_details(result)
 
+
+def run_saved_hand(deck: list, hand_input: str, verbose: bool = False):
+    hand, play_draw = parse_hand_selection(deck, hand_input)
+    print_evaluation_for_hand(deck, hand, play_draw=play_draw, verbose=verbose)
+
+
+def run_demo_hands(deck: list, demo_hands_path: str, verbose: bool = False):
+    try:
+        with open(demo_hands_path, encoding="utf-8") as demo_file:
+            hand_lines = [line.strip() for line in demo_file if line.strip() and not line.strip().startswith("#")]
+    except FileNotFoundError as e:
+        raise FileNotFoundError(f"Demo hands file not found at: {demo_hands_path}") from e
+
+    for idx, hand_input in enumerate(hand_lines, 1):
+        print("\n" + "=" * 60)
+        print(f"DEMO HAND {idx}: {hand_input}")
+        print("=" * 60)
+        run_saved_hand(deck, hand_input, verbose=verbose)
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Evaluate an MTG Limited opening hand.")
+    parser.add_argument("--verbose", action="store_true", help="Print the full detailed hand math report.")
+    parser.add_argument("--deck-file", default="data/sample_deck.txt", help="Path to a simple or Arena-export decklist file.")
+    parser.add_argument("--hand", help="Run one saved hand non-interactively, e.g. --hand \"p 1, 2, 3, 4, 5, 8, 12\".")
+    parser.add_argument("--demo-hands", help="Run multiple saved hands from a text file, one hand per line.")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    display_welcome()
+
+    decklist_path = args.deck_file
+    try:
+        deck = parse_decklist(decklist_path)
+    except FileNotFoundError as e:
+        print(f"Error: Could not load decklist. {e}")
+        sys.exit(1)
+    except UnknownCardMetadataError as e:
+        print(f"Error: Could not load decklist. {e}")
+        sys.exit(1)
+
+    display_deck(deck, decklist_path)
+
+    try:
+        if args.hand:
+            run_saved_hand(deck, args.hand, verbose=args.verbose)
+            return
+        if args.demo_hands:
+            run_demo_hands(deck, args.demo_hands, verbose=args.verbose)
+            return
+    except (ValueError, FileNotFoundError) as e:
+        print(f"Error: {e}")
+        sys.exit(1)
+
+    hand, play_draw = get_hand_from_user(deck, return_play_draw=True)
+    print_evaluation_for_hand(deck, hand, play_draw=play_draw, verbose=args.verbose)
 
 if __name__ == "__main__":
     main()

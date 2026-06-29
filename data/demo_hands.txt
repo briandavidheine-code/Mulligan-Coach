@@ -1,0 +1,8 @@
+# Functional UW opener
+p 3, 4, 5, 7, 8, 12, 13
+
+# Basic landcycler hand
+p 1, 2, 3, 4, 5, 8, 12
+
+# Top-heavy Atlantis Attacks hand
+d 2, 8, 12, 20, 21, 24, 24

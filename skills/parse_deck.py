@@ -187,6 +187,8 @@ def _metadata_from_real_card(card: dict) -> dict:
         "mana_value": int(card.get("mana_value") or 0),
         "card_type": type_line,
         "display_cost": display_cost,
+        "role_tags": card.get("role_tags", []),
+        "role_details": card.get("role_details", {}),
     }
 
 
@@ -274,6 +276,8 @@ def get_card_metadata(card_name: str) -> dict:
         "mana_value": int(meta.get("mana_value", 0)),
         "card_type": meta.get("card_type", "Unknown"),
         "display_cost": meta.get("display_cost"),
+        "role_tags": meta.get("role_tags", []),
+        "role_details": meta.get("role_details", {}),
         "produces_mana": meta.get("produces_mana", False),
         "finds_land": meta.get("finds_land", False),
         "draws_cards": int(meta.get("draws_cards", 0)),

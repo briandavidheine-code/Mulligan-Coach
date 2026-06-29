@@ -482,6 +482,49 @@ class TestMulliganCoach(unittest.TestCase):
         return buf.getvalue()
 
 
+    def test_parse_hand_selection_accepts_saved_number_hand(self):
+        """Saved hand strings should use the same numbered card mapping as interactive input."""
+        import main as coach_cli
+        from skills.parse_deck import parse_decklist
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        hand, play_draw = coach_cli.parse_hand_selection(deck, "p 1, 2, 3, 4, 5, 8, 12")
+
+        self.assertEqual(play_draw, "play")
+        self.assertEqual(hand, ["A.I.M. Scientists", "Atlantis Attacks", "Avengers Tower", "Bold Biochemist", "Brave Brawler", "Island", "Plains"])
+
+    def test_run_saved_hand_prints_compact_output_without_prompt(self):
+        """The --hand harness path should evaluate compact output without interactive prompts."""
+        import main as coach_cli
+        from skills.parse_deck import parse_decklist
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        output = self._capture_output(coach_cli.run_saved_hand, deck, "p 1, 2, 3, 4, 5, 8, 12")
+
+        self.assertIn("Selected hand:", output)
+        self.assertIn("A.I.M. Scientists has Basic landcycling {2}", output)
+        self.assertIn("Atlantis Attacks is expensive top-end; access by turn 7: 19.2% play", output)
+        self.assertNotIn("Enter your 7-card opening hand", output)
+
+    def test_run_demo_hands_reads_multiple_saved_hands(self):
+        """The demo-hands harness should run each non-comment hand line."""
+        import main as coach_cli
+        import shutil
+        from pathlib import Path
+        from skills.parse_deck import parse_decklist
+
+        tmp_path = Path(".test_demo_hands_tmp")
+        tmp_path.mkdir(exist_ok=True)
+        self.addCleanup(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
+        demo_path = tmp_path / "demo_hands.txt"
+        demo_path.write_text("# comment\np 3, 4, 5, 7, 8, 12, 13\nd 2, 8, 12, 20, 21, 24, 24\n", encoding="utf-8")
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        output = self._capture_output(coach_cli.run_demo_hands, deck, str(demo_path))
+
+        self.assertIn("DEMO HAND 1: p 3, 4, 5, 7, 8, 12, 13", output)
+        self.assertIn("DEMO HAND 2: d 2, 8, 12, 20, 21, 24, 24", output)
+        self.assertEqual(output.count("Selected hand:"), 2)
     def test_hand_input_without_prefix_preserves_card_name_input(self):
         """Card-name input without prefix should still work and report no play/draw choice."""
         import main as coach_cli
@@ -653,6 +696,64 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertNotIn("Atlantis Attacks is expensive top-end; access by turn 6", output)
         self.assertNotIn("active Llanowar Elves", output)
         self.assertNotIn("Turn 3 land access improves with Llanowar Elves", output)
+    def test_compact_output_shows_basic_landcycler_role_note(self):
+        """Selected basic landcyclers should show compact role notes from audited tags."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+        from skills.parse_deck import parse_decklist
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        hand = ["A.I.M. Scientists", "Atlantis Attacks", "Avengers Tower", "Bold Biochemist", "Brave Brawler", "Island", "Plains"]
+        report = build_hand_math_report(deck, hand)
+        result = evaluate_opening_hand(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "play")
+
+        self.assertIn("Card Role Notes:", output)
+        self.assertIn("A.I.M. Scientists has Basic landcycling {2}", output)
+        self.assertIn("instead of needing to be cast as a 4-drop", output)
+
+    def test_reachable_basic_landcycler_is_not_main_mana_bottleneck(self):
+        """A reachable landcycling cost should keep the card out of displayed mana bottlenecks."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+        from skills.parse_deck import parse_decklist
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        hand = ["A.I.M. Scientists", "Atlantis Attacks", "Avengers Tower", "Bold Biochemist", "Brave Brawler", "Island", "Plains"]
+        report = build_hand_math_report(deck, hand)
+        result = evaluate_opening_hand(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "play")
+
+        self.assertIn("Needs more mana: Atlantis Attacks", output)
+        self.assertNotIn("Needs more mana: A.I.M. Scientists", output)
+        self.assertNotIn("A.I.M. Scientists needs land 4 by T4", output)
+        self.assertIn("Atlantis Attacks is expensive top-end; access by turn 7", output)
+
+    def test_basic_landcycling_does_not_create_mana_acceleration_text(self):
+        """Basic landcycling notes should not look like Llanowar-style acceleration."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+        from skills.parse_deck import parse_decklist
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        hand = ["A.I.M. Scientists", "Atlantis Attacks", "Avengers Tower", "Bold Biochemist", "Brave Brawler", "Island", "Plains"]
+        report = build_hand_math_report(deck, hand)
+        result = evaluate_opening_hand(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "play")
+
+        self.assertIn("Mana Modifiers:\n- None", output)
+        self.assertNotIn("active Llanowar Elves", output)
+        self.assertNotIn("Turn 3 land access improves with Llanowar Elves", output)
+        self.assertNotIn("accessible with active Llanowar Elves", output)
+
+    def test_default_sample_compact_output_still_works_without_role_notes(self):
+        """The default sample deck should keep compact output working without real-card role notes."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertNotIn("Card Role Notes:", output)
+        self.assertIn("4x 6-drops are low access by turn 6", output)
     def test_compact_output_collapses_duplicate_cards(self):
         """Compact output should collapse duplicate card names in access summaries."""
         hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
