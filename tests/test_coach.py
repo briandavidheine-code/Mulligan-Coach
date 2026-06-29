@@ -602,6 +602,57 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertIn("Centaur Courser needs land 3 by T3: 71.0% play / 85.0% draw", output)
         self.assertIn("4x 6-drops are low access by turn 6: 11.6% play / 24.2% draw", output)
 
+    def test_compact_output_describes_seven_drop_by_turn_seven(self):
+        """Seven-mana real-deck cards should report top-end access by their curve turn."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+        from skills.parse_deck import parse_decklist
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        hand = ["Island", "Plains", "Atlantis Attacks", "Bold Biochemist", "Brave Brawler", "Depower", "Helicarrier Strike"]
+        report = build_hand_math_report(deck, hand)
+        result = evaluate_opening_hand(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("Atlantis Attacks is expensive top-end; access by turn 7", output)
+        self.assertNotIn("Atlantis Attacks is expensive top-end; access by turn 6", output)
+        self.assertNotIn("Atlantis Attacks is low access by turn 6", output)
+        self.assertNotIn("Atlantis Attacks needs land 6 by T6", output)
+        self.assertNotIn("active Llanowar Elves", output)
+        self.assertNotIn("Turn 3 land access improves with Llanowar Elves", output)
+
+    def test_compact_output_describes_eight_drop_by_turn_eight(self):
+        """Eight-mana cards should report top-end access by turn 8 when metadata supports it."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+
+        deck = (["Island"] * 8 + ["Plains"] * 8 + ["Forest"] * 8 +
+                ["The Ten Rings", "Bold Biochemist", "Brave Brawler", "Depower", "Helicarrier Strike"])
+        hand = ["Island", "Plains", "The Ten Rings", "Bold Biochemist", "Brave Brawler", "Depower", "Helicarrier Strike"]
+        report = build_hand_math_report(deck, hand)
+        result = evaluate_opening_hand(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("The Ten Rings is expensive top-end; access by turn 8", output)
+        self.assertNotIn("The Ten Rings is expensive top-end; access by turn 6", output)
+        self.assertNotIn("The Ten Rings is low access by turn 6", output)
+
+    def test_basic_landcycling_does_not_label_top_end_as_turn_six_acceleration(self):
+        """Basic landcycling should not make a seven-drop display as accelerated turn-6 access."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+        from skills.parse_deck import parse_decklist
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        hand = ["Island", "Plains", "A.I.M. Scientists", "Atlantis Attacks", "Bold Biochemist", "Depower", "Helicarrier Strike"]
+        report = build_hand_math_report(deck, hand)
+        result = evaluate_opening_hand(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("Atlantis Attacks is expensive top-end; access by turn 7", output)
+        self.assertNotIn("Atlantis Attacks is expensive top-end; access by turn 6", output)
+        self.assertNotIn("active Llanowar Elves", output)
+        self.assertNotIn("Turn 3 land access improves with Llanowar Elves", output)
     def test_compact_output_collapses_duplicate_cards(self):
         """Compact output should collapse duplicate card names in access summaries."""
         hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]

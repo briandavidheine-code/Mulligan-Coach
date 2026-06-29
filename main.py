@@ -292,9 +292,12 @@ def print_compact_report(report: dict, result: dict, hand: list, play_draw: str 
             print(f"- {spell_name} needs land {spell_meta['mana_value']} by T{spell_meta['mana_value']}: {format_compact_probabilities(land_chances['play'], land_chances['draw'], play_draw)}")
             printed = True
     six_drop_names = []
+    top_end_names = []
     for spell in features["uncastable_spells"] + features["castable_spells"]:
-        if spell["mana_value"] >= 6:
+        if spell["mana_value"] == 6:
             six_drop_names.append(spell["name"])
+        elif spell["mana_value"] >= 7:
+            top_end_names.append(spell["name"])
     if six_drop_names:
         qty = len(six_drop_names)
         rows = [color_rows[name] for name in six_drop_names if name in color_rows]
@@ -305,6 +308,20 @@ def print_compact_report(report: dict, result: dict, hand: list, play_draw: str 
             else:
                 print(f"- {six_drop_names[0]} is low access by turn 6: {format_compact_probabilities(worst['chance_color_and_land_access_by_curve_turn_on_play'], worst['chance_color_and_land_access_by_curve_turn_on_draw'], play_draw)}")
             printed = True
+    for card, qty in sorted(Counter(top_end_names).items()):
+        row = color_rows.get(card)
+        if not row:
+            continue
+        target_turn = row["mana_value"]
+        odds = format_compact_probabilities(
+            row["chance_color_and_land_access_by_curve_turn_on_play"],
+            row["chance_color_and_land_access_by_curve_turn_on_draw"],
+            play_draw,
+        )
+        label = format_card_count(card, qty)
+        verb = "are" if qty > 1 else "is"
+        print(f"- {label} {verb} expensive top-end; access by turn {target_turn}: {odds}")
+        printed = True
 
     layered_t3 = report.get("layered_chances", {}).get(3, {})
     if layered_t3.get("creatures"):
