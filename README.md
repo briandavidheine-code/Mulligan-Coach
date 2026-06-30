@@ -6,7 +6,7 @@ The project is built for a capstone demo: the evaluator is small enough to inspe
 
 ## Capstone Agent Architecture
 
-Mulligan Coach also includes a minimal agent layer documented in [docs/agent_design.md](docs/agent_design.md). The capstone architecture demonstrates:
+Mulligan Coach also includes a minimal agent layer documented in [docs/agent_design.md](docs/agent_design.md), with final submission notes in [docs/capstone_writeup.md](docs/capstone_writeup.md) and [docs/demo_script.md](docs/demo_script.md). The capstone architecture demonstrates:
 
 - Agent Skill usage through `skills/mulligan-eval/SKILL.md`.
 - A Gemini-backed agent/tool loop in `agent_runner.py`.
