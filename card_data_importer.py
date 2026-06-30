@@ -1125,13 +1125,48 @@ def print_role_tag_summary(summary: dict) -> None:
         for name in names:
             print(f"  - {name}")
 
+PRESERVED_ROLE_FIELDS = ["role_tags", "role_details", "opening_hand_relevance"]
+
+
+def existing_role_fields_by_name(path) -> dict:
+    path = Path(path)
+    if not path.exists():
+        return {}
+    existing_cards = load_combined_cards(path)
+    by_name = {}
+    for card in existing_cards:
+        normalized = card.get("normalized_name") or normalize_card_name(card.get("name"))
+        if normalized:
+            by_name[normalized] = {field: card[field] for field in PRESERVED_ROLE_FIELDS if field in card}
+    return by_name
+
+
+def preserve_existing_role_fields(tagged_cards: list, existing_roles: dict) -> list:
+    if not existing_roles:
+        return tagged_cards
+    preserved_cards = []
+    for card in tagged_cards:
+        preserved = dict(card)
+        normalized = preserved.get("normalized_name") or normalize_card_name(preserved.get("name"))
+        previous = existing_roles.get(normalized, {})
+        if "role_tags" in previous:
+            for field in PRESERVED_ROLE_FIELDS:
+                if field in previous:
+                    preserved[field] = previous[field]
+                elif field in preserved:
+                    preserved.pop(field, None)
+        preserved_cards.append(preserved)
+    return preserved_cards
+
+
 def tag_card_roles_file(
     input_path=DEFAULT_OUTPUT_PATH,
     output_path=DEFAULT_TAGGED_CARDS_PATH,
     print_summary=True,
 ) -> dict:
     cards = load_combined_cards(input_path)
-    tagged_cards = tag_card_roles(cards)
+    existing_roles = existing_role_fields_by_name(output_path)
+    tagged_cards = preserve_existing_role_fields(tag_card_roles(cards), existing_roles)
     write_tagged_cards(tagged_cards, output_path)
     summary = build_role_tag_summary(tagged_cards, output_path=output_path)
     if print_summary:
