@@ -353,17 +353,19 @@ def render_report(analysis, markdown=False):
     lines.append(f"- Cards missing GIH WR: {len(summary['cards_missing_gih_wr'])}")
 
     add_subtitle("Color Quality Summary")
-    header = "| Color | Cards | With GIH | Avg GIH WR | Top 5 Avg | Premium | Strong | Playable | Filler | Weak |"
-    lines.append(header)
-    lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for group in SUMMARY_ORDER:
         item = analysis["color_summary"][group]
+        lines.append("")
+        lines.append(COLOR_LABELS[group])
         lines.append(
-            f"| {COLOR_LABELS[group]} | {item['card_count']} | {item['with_gih_wr']} | "
-            f"{format_number(item['average_gih_wr'])} | {format_number(item['top_5_average_gih_wr'])} | "
-            f"{item['premium_count']} | {item['strong_count']} | {item['playable_count']} | "
-            f"{item['filler_count']} | {item['weak_count']} |"
+            f"  Cards: {item['card_count']} | Avg GIH: {format_number(item['average_gih_wr'])} | "
+            f"Top 5 Avg: {format_number(item['top_5_average_gih_wr'])}"
         )
+        lines.append(
+            f"  Quality: {item['premium_count']} premium / {item['strong_count']} strong / "
+            f"{item['playable_count']} playable / {item['filler_count']} filler / {item['weak_count']} weak"
+        )
+        lines.append(f"  Read: {build_color_quality_read(item)}")
 
     add_subtitle("Top Cards by Color")
     for group in SUMMARY_ORDER:
@@ -464,6 +466,32 @@ def format_quantity_name(name, quantity):
     if quantity <= 1:
         return name
     return f"{quantity}x {name}"
+
+def build_color_quality_read(summary):
+    card_count = summary["card_count"]
+    with_gih = summary["with_gih_wr"]
+    avg_gih = summary["average_gih_wr"]
+    top_five_avg = summary["top_5_average_gih_wr"]
+    strong_or_better = summary["premium_count"] + summary["strong_count"]
+    playable_or_better = strong_or_better + summary["playable_count"]
+
+    if card_count == 0:
+        return "No cards in this group."
+    if with_gih == 0:
+        return "No GIH WR data available."
+    if card_count >= 10 and avg_gih is not None and avg_gih >= 56.0 and top_five_avg is not None and top_five_avg >= 58.0:
+        return "Deep, high-quality base color."
+    if card_count >= 10 and playable_or_better >= 8:
+        return "Deep color with solid playable density."
+    if top_five_avg is not None and top_five_avg >= 58.0 and card_count < 6:
+        return "High top-end, but shallow depth."
+    if card_count >= 8 and avg_gih is not None and avg_gih < 53.0:
+        return "Deep, but average quality is low."
+    if strong_or_better >= 3:
+        return "Several strong cards, but depth matters."
+    if playable_or_better >= 5:
+        return "Playable depth, limited premium pull."
+    return "Limited pull from current quality stats."
 
 def format_colors(colors):
     return ", ".join(colors) if colors else "None"

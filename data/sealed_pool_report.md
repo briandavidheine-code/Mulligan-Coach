@@ -14,15 +14,41 @@
 - Cards missing GIH WR: 0
 
 ### Color Quality Summary
-| Color | Cards | With GIH | Avg GIH WR | Top 5 Avg | Premium | Strong | Playable | Filler | Weak |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| White | 13 | 13 | 58.3 | 60.8 | 0 | 10 | 2 | 0 | 1 |
-| Blue | 17 | 17 | 57.4 | 60.5 | 1 | 6 | 9 | 1 | 0 |
-| Black | 15 | 15 | 54.7 | 57.8 | 0 | 3 | 7 | 4 | 1 |
-| Red | 12 | 12 | 53.9 | 56.5 | 0 | 1 | 5 | 5 | 1 |
-| Green | 13 | 13 | 54.9 | 57.8 | 0 | 2 | 6 | 5 | 0 |
-| Colorless | 0 | 0 | n/a | n/a | 0 | 0 | 0 | 0 | 0 |
-| Multicolor | 7 | 7 | 57.9 | 58.9 | 1 | 1 | 5 | 0 | 0 |
+
+White
+  Cards: 13 | Avg GIH: 58.3 | Top 5 Avg: 60.8
+  Quality: 0 premium / 10 strong / 2 playable / 0 filler / 1 weak
+  Read: Deep, high-quality base color.
+
+Blue
+  Cards: 17 | Avg GIH: 57.4 | Top 5 Avg: 60.5
+  Quality: 1 premium / 6 strong / 9 playable / 1 filler / 0 weak
+  Read: Deep, high-quality base color.
+
+Black
+  Cards: 15 | Avg GIH: 54.7 | Top 5 Avg: 57.8
+  Quality: 0 premium / 3 strong / 7 playable / 4 filler / 1 weak
+  Read: Deep color with solid playable density.
+
+Red
+  Cards: 12 | Avg GIH: 53.9 | Top 5 Avg: 56.5
+  Quality: 0 premium / 1 strong / 5 playable / 5 filler / 1 weak
+  Read: Playable depth, limited premium pull.
+
+Green
+  Cards: 13 | Avg GIH: 54.9 | Top 5 Avg: 57.8
+  Quality: 0 premium / 2 strong / 6 playable / 5 filler / 0 weak
+  Read: Deep color with solid playable density.
+
+Colorless
+  Cards: 0 | Avg GIH: n/a | Top 5 Avg: n/a
+  Quality: 0 premium / 0 strong / 0 playable / 0 filler / 0 weak
+  Read: No cards in this group.
+
+Multicolor
+  Cards: 7 | Avg GIH: 57.9 | Top 5 Avg: 58.9
+  Quality: 1 premium / 1 strong / 5 playable / 0 filler / 0 weak
+  Read: Playable depth, limited premium pull.
 
 ### Top Cards by Color
 
