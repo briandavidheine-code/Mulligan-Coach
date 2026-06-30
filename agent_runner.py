@@ -1,4 +1,4 @@
-﻿"""Minimal Gemini-backed WS2 runner for Mulligan Coach.
+"""Minimal Gemini-backed WS2 runner for Mulligan Coach.
 
 This file intentionally sits above the deterministic WS1 evaluator. It does
 not compute recommendations or probabilities; it asks Gemini to choose the
@@ -195,9 +195,20 @@ def summarize_tool_output(stdout: str, stderr: str, returncode: int) -> dict[str
 def build_final_response(client: GeminiClient, user_request: str, tool_output: dict[str, Any]) -> str:
     prompt = f"""{SYSTEM_INSTRUCTION}
 
-Write a concise coaching answer to the user. Use only the deterministic tool
-output below for every recommendation, confidence label, probability,
-percentile, statistic, and access percentage. Do not add any new numbers.
+Write a concise coaching answer in the voice of a Magic coach, not a generic
+formatter. Keep it short enough for a live demo.
+
+Style requirements:
+- Lead with the recommendation and confidence exactly in this shape:
+  "KEEP — high confidence." or "MULLIGAN — high confidence."
+- Use the recommendation and confidence labels from deterministic tool output.
+- Avoid saying "premium opener" unless the tool output makes that phrase directly necessary.
+- Do not emphasize "100.0% deck-relative percentile" in the main answer. You may omit it or mention it only as a secondary engine score.
+- Explain the strategic reason in plain Magic language.
+- Include at most 1-2 key numbers from the evaluator output.
+- Every number must come from deterministic tool output. Do not add any new numbers.
+- If an expensive top-end card matters, phrase it like this:
+  "This is not part of the opening plan; treat it as late-game upside."
 
 User request:
 {user_request}

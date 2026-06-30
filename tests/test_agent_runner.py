@@ -121,6 +121,11 @@ Deck-relative percentile: 100.0%
         self.assertIn("Deterministic tool output:", final_prompt)
         self.assertIn("Recommendation: KEEP", final_prompt)
         self.assertIn("Atlantis Attacks is expensive top-end; access by turn 7: 19.2% play", final_prompt)
+        self.assertIn("KEEP — high confidence.", final_prompt)
+        self.assertIn("not a generic\nformatter", final_prompt)
+        self.assertIn("Include at most 1-2 key numbers", final_prompt)
+        self.assertIn("Do not emphasize \"100.0% deck-relative percentile\"", final_prompt)
+        self.assertIn("This is not part of the opening plan; treat it as late-game upside.", final_prompt)
 
         entries = [
             json.loads(line)
