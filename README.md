@@ -4,6 +4,16 @@ Mulligan Coach is a Python command-line tool for evaluating Magic: The Gathering
 
 The project is built for a capstone demo: the evaluator is small enough to inspect, the output has both compact and detailed modes, and the data pipeline demonstrates how real card data can be imported, normalized, tagged, and audited.
 
+## Capstone Agent Architecture
+
+Mulligan Coach also includes a minimal agent layer documented in [docs/agent_design.md](docs/agent_design.md). The capstone architecture demonstrates:
+
+- Agent Skill usage through `skills/mulligan-eval/SKILL.md`.
+- A Gemini-backed agent/tool loop in `agent_runner.py`.
+- Security guardrails and runtime trajectory logging.
+- A deployable local CLI/public repo shape.
+- Optional future MCP wrapping around the deterministic evaluator.
+
 ## Project Purpose
 
 Limited mulligan decisions are hard because a hand can look playable while still hiding important problems:
