@@ -42,6 +42,7 @@ class ParsedRequest:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Ask the Gemini-backed Mulligan Coach agent.")
     parser.add_argument("--ask", required=True, help="Natural-language mulligan question.")
+    parser.add_argument("--deck-file", help="Deck file to evaluate, overriding any deck path in --ask.")
     parser.add_argument("--model", default=os.environ.get("GEMINI_MODEL", DEFAULT_MODEL))
     parser.add_argument("--log-path", default=str(DEFAULT_LOG_PATH))
     return parser.parse_args(argv)
@@ -51,18 +52,21 @@ def get_api_key() -> str | None:
     return os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
 
 
-def parse_request_locally(user_request: str) -> ParsedRequest:
-    deck_match = re.search(r"(?P<deck>\S+\.txt)\b", user_request)
-    deck_file = deck_match.group("deck") if deck_match else None
+def parse_request_locally(user_request: str, deck_file: str | None = None) -> ParsedRequest:
+    if not deck_file:
+        deck_match = re.search(r"(?P<deck>\S+\.txt)\b", user_request)
+        deck_file = deck_match.group("deck") if deck_match else None
 
     hand = None
-    hand_match = re.search(
-        r"\bI\s+have\s+(?P<hand>[^.?!]+)",
-        user_request,
-        flags=re.IGNORECASE,
-    )
+    hand_match = re.search(r"\b(?:I\s+have|my\s+hand\s+is)\s+(?P<hand>.+)", user_request, flags=re.IGNORECASE)
     if hand_match:
         hand = hand_match.group("hand").strip(" :")
+        hand = re.sub(
+            r"\s*[.?!]?\s*(?:what\s+do\s+you\s+think\??|keep\??|should\s+I\s+keep\??)\s*$",
+            "",
+            hand,
+            flags=re.IGNORECASE,
+        ).strip(" .?!:")
 
     play_draw = None
     if re.search(r"\bon\s+the\s+play\b", user_request, flags=re.IGNORECASE):
@@ -133,7 +137,7 @@ User request:
 """
     raw_plan = client.generate_text(prompt)
     plan = extract_json_object(raw_plan) or {}
-    if not plan.get("deck_file"):
+    if local_parse.deck_file:
         plan["deck_file"] = local_parse.deck_file
     if not plan.get("hand"):
         plan["hand"] = local_parse.hand
@@ -245,8 +249,8 @@ def append_trajectory(log_path: Path, entry: dict[str, Any]) -> None:
         log_file.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
-def run_agent(user_request: str, model: str, log_path: Path) -> int:
-    local_parse = parse_request_locally(user_request)
+def run_agent(user_request: str, model: str, log_path: Path, deck_file: str | None = None) -> int:
+    local_parse = parse_request_locally(user_request, deck_file)
     trajectory: dict[str, Any] = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "user_request": user_request,
@@ -323,7 +327,7 @@ def run_agent(user_request: str, model: str, log_path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    return run_agent(args.ask, args.model, Path(args.log_path))
+    return run_agent(args.ask, args.model, Path(args.log_path), args.deck_file)
 
 
 if __name__ == "__main__":

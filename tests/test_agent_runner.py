@@ -19,6 +19,51 @@ class TestAgentRunner(unittest.TestCase):
         self.assertEqual(parsed.deck_file, "data/demo_msh_deck.txt")
         self.assertEqual(parsed.hand, "p 1, 2, 3, 4, 5, 8, 12")
 
+    def test_parse_args_accepts_deck_file_option(self):
+        args = agent_runner.parse_args([
+            "--deck-file",
+            "data/demo_msh_deck.txt",
+            "--ask",
+            "Hi friend, my hand is Island, Plains, Avengers Tower, A.I.M. Scientists, Atlantis Attacks, Bold Biochemist, Brave Brawler.",
+        ])
+
+        self.assertEqual(args.deck_file, "data/demo_msh_deck.txt")
+        self.assertEqual(
+            args.ask,
+            "Hi friend, my hand is Island, Plains, Avengers Tower, A.I.M. Scientists, Atlantis Attacks, Bold Biochemist, Brave Brawler.",
+        )
+
+    def test_parse_request_locally_uses_deck_file_option_and_conversational_hand(self):
+        parsed = agent_runner.parse_request_locally(
+            "Hi friend, I'm on the play and my hand is Island, Plains, Avengers Tower, A.I.M. Scientists, Atlantis Attacks, Bold Biochemist, Brave Brawler. What do you think?",
+            "data/demo_msh_deck.txt",
+        )
+
+        self.assertEqual(parsed.deck_file, "data/demo_msh_deck.txt")
+        self.assertEqual(
+            parsed.hand,
+            "p Island, Plains, Avengers Tower, A.I.M. Scientists, Atlantis Attacks, Bold Biochemist, Brave Brawler",
+        )
+
+    def test_tool_plan_prefers_local_deck_file(self):
+        fake_client = Mock()
+        fake_client.generate_text.return_value = json.dumps(
+            {
+                "tool": "mulligan_evaluation",
+                "deck_file": "data/other_deck.txt",
+                "hand": "p 1, 2, 3, 4, 5, 8, 12",
+                "clarification": None,
+            }
+        )
+
+        plan = agent_runner.build_tool_plan(
+            fake_client,
+            "On the play, I have 1, 2, 3, 4, 5, 8, 12.",
+            agent_runner.ParsedRequest("data/demo_msh_deck.txt", "p 1, 2, 3, 4, 5, 8, 12"),
+        )
+
+        self.assertEqual(plan["deck_file"], "data/demo_msh_deck.txt")
+
     def test_summarize_tool_output_captures_source_of_truth_fields(self):
         stdout = """Recommendation: KEEP
 
@@ -65,6 +110,37 @@ Deck-relative percentile: 100.0%
         self.assertEqual(entries[0]["parsed_hand"], "p 1, 2, 3, 4, 5, 8, 12")
         self.assertEqual(entries[0]["tool_called"], "mulligan_evaluation")
         self.assertEqual(entries[0]["tool_output_summary"]["recommendation"], "KEEP")
+
+    def test_no_api_key_uses_deck_file_option_without_deck_in_ask(self):
+        tmpdir = Path(".test_agent_runner_tmp")
+        if tmpdir.exists():
+            shutil.rmtree(tmpdir)
+        tmpdir.mkdir()
+        self.addCleanup(lambda: shutil.rmtree(tmpdir, ignore_errors=True))
+
+        log_path = tmpdir / "agent_trajectory.jsonl"
+        output = io.StringIO()
+
+        with patch.dict(os.environ, {"GOOGLE_API_KEY": "", "GEMINI_API_KEY": ""}, clear=False):
+            with redirect_stdout(output):
+                code = agent_runner.run_agent(
+                    "Hi friend, I'm on the play and my hand is Island, Plains, Avengers Tower, A.I.M. Scientists, Atlantis Attacks, Bold Biochemist, Brave Brawler. What do you think?",
+                    "test-model",
+                    log_path,
+                    "data/demo_msh_deck.txt",
+                )
+
+        self.assertEqual(code, 2)
+        self.assertIn("Deterministic evaluator result:", output.getvalue())
+        self.assertIn("KEEP", output.getvalue())
+
+        entries = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(entries[0]["parsed_deck_file"], "data/demo_msh_deck.txt")
+        self.assertEqual(
+            entries[0]["parsed_hand"],
+            "p Island, Plains, Avengers Tower, A.I.M. Scientists, Atlantis Attacks, Bold Biochemist, Brave Brawler",
+        )
+        self.assertEqual(entries[0]["tool_input"]["deck_file"], "data/demo_msh_deck.txt")
 
     def test_api_key_invokes_gemini_and_uses_tool_output_for_stats(self):
         tmpdir = Path(".test_agent_runner_tmp")
