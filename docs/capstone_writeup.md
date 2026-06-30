@@ -4,11 +4,13 @@
 
 Selected track: **Agents for Good**
 
+Mulligan Coach fits this track because it uses an agent to make a complex decision more explainable, accessible, and auditable for players who are learning to reason about Limited gameplay.
+
 ## Problem
 
 Magic: The Gathering Limited players make mulligan decisions under pressure. A seven-card hand can look appealing because it has recognizable spells, but still be fragile because it misses early land drops, cannot produce the right colors on time, relies on an uncastable mana creature, or starts with too many expensive cards. Newer players often struggle to name those risks, while experienced players still benefit from a consistent second opinion.
 
-Mulligan Coach addresses that problem by turning an opening hand into a grounded, inspectable recommendation. It does not try to play a whole game of Magic. It focuses on the narrow decision where explainability matters: should this opening seven be kept, mulliganed, or treated as close?
+Mulligan Coach addresses that problem by turning an opening hand into grounded, inspectable coaching. It does not try to play a whole game of Magic or act as a perfect mulligan oracle. It focuses on the narrow decision where explainability matters: should this opening seven be kept, mulliganed, or treated as close?
 
 ## Why An Agent
 
@@ -80,6 +82,16 @@ py -3 -m unittest discover -s tests -p "test*.py"
 
 The demo should emphasize that the agent's explanation is grounded in tool output and that a trajectory log is produced for inspection.
 
+## Tests
+
+The submission includes a unittest suite that can be run from the repository root:
+
+```bash
+py -3 -m unittest discover -s tests -p "test*.py"
+```
+
+The tests cover the existing evaluator behavior, agent-runner parsing and graceful no-key handling, mocked Gemini tool-loop behavior, and guardrail-oriented expectations around deterministic tool output. They are not a proof that every Magic hand is evaluated perfectly, but they protect the implemented local behavior from regression.
+
 ## AI-Assisted Build Journey
 
 This project was built incrementally with AI assistance across several workstreams. The deterministic evaluator came first, including hand parsing, probability summaries, compact output, and verbose reports. Later work added a card-data importer and conservative role-tagging audit layer, while deliberately keeping those audited tags out of the live recommendation math until they are ready.
@@ -90,7 +102,7 @@ The agent workstream added a narrow Agent Skill, a tool bridge, a Gemini-backed 
 
 Mulligan Coach evaluates opening hands, not full games. It does not model opponent behavior, sideboarding, hidden information, or complete gameplay sequencing. London mulligan bottom-card decisions are not yet modeled. Some card roles are present in the importer audit data but are not connected to live probability calculations. The sealed analyzer is separate work and is not part of the current agent loop.
 
-The agent also depends on structured inputs. It can help translate a natural-language question into a tool call, but the evaluator still needs a deck file and a seven-card hand.
+The agent also depends on structured inputs. It can help translate a natural-language question into a tool call, but the evaluator still needs a deck file and a seven-card hand. If required context is missing, the honest behavior is to ask for clarification or return the available deterministic output rather than guessing.
 
 ## Future Work
 

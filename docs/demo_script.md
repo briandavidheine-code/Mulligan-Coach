@@ -4,7 +4,7 @@ Target length: 5 minutes or less.
 
 ## 0:00-0:35 - Problem
 
-Limited mulligan decisions are hard because a hand can look playable while hiding mana, color, curve, or card-access problems. Mulligan Coach gives a grounded second opinion for a seven-card opening hand.
+Limited mulligan decisions are hard because a hand can look playable while hiding mana, color, curve, or card-access problems. Mulligan Coach gives a grounded second opinion for a seven-card opening hand, not a perfect oracle.
 
 ## 0:35-1:05 - Why Agent
 
@@ -71,6 +71,7 @@ Limitations:
 - London mulligan bottom-card choices are not modeled.
 - Audited card-role tags are not wired into live recommendation math yet.
 - Sealed analyzer work is separate from the current agent loop.
+- MCP is a future integration idea, not implemented in this submission.
 
 Future work:
 

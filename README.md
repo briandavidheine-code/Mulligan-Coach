@@ -61,7 +61,7 @@ d 1,2,3,4,5,6,7
 ## Run Tests
 
 ```bash
-py -3 -m unittest tests/test_coach.py
+py -3 -m unittest discover -s tests -p "test*.py"
 ```
 
 ## Card Data Importer
