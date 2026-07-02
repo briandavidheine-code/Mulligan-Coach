@@ -32,6 +32,7 @@ Key components:
 - `skills/mulligan-eval/SKILL.md`: the Agent Skill that documents how the evaluator should be used.
 - `skills/mulligan-eval/scripts/evaluate_hand.py`: the bridge that lets the agent call the existing evaluator non-interactively.
 - `agent_runner.py`: the Gemini-backed runner that plans the tool call, executes the evaluator, and asks Gemini to explain the deterministic output.
+- `mcp_server.py`: the MCP stdio server that exposes `evaluate_opening_hand` for MCP-compatible clients.
 - `logs/agent_trajectory.jsonl`: the local runtime trace for inspecting what happened during an agent run.
 
 The architecture is intentionally modest. The agent is not a replacement for the evaluator; it is a language and orchestration layer on top of it. That choice keeps the capstone demo easy to inspect and safer to trust.
@@ -49,6 +50,10 @@ When a Gemini API key is configured through `GOOGLE_API_KEY` or `GEMINI_API_KEY`
 ### Security, Guardrails, And Trajectory Logging
 
 The project keeps secrets out of the repository by reading API keys only from environment variables. The LLM is not allowed to invent probabilities, recommendations, confidence labels, or access percentages. Runtime trajectories are written as local JSONL logs and ignored by git, giving the demo an auditable record without committing user sessions or credentials.
+
+### MCP Integration
+
+The project includes an implemented MCP server in `mcp_server.py`. It exposes one tool, `evaluate_opening_hand`, over stdio so MCP-compatible clients can call the same deterministic evaluator used by the CLI and agent bridge. MCP responses relay evaluator output and follow the same guardrail: the integration layer does not invent numbers, recommendations, confidence labels, or access percentages.
 
 ### Deployable Local CLI And Public Repo Shape
 
@@ -74,7 +79,13 @@ After that, the demo shows the agent layer with a natural-language request:
 py -3 agent_runner.py --ask "Using data/demo_msh_deck.txt, should I keep hand 1,2,3,4,5,6,7 on the draw?"
 ```
 
-Finally, it points to tests and guardrails:
+The implemented MCP server can also be launched for MCP-compatible clients:
+
+```bash
+py -3 mcp_server.py
+```
+
+Finally, the demo points to tests and guardrails:
 
 ```bash
 py -3 -m unittest discover -s tests -p "test*.py"
@@ -96,7 +107,7 @@ The tests cover the existing evaluator behavior, agent-runner parsing and gracef
 
 This project was built incrementally with AI assistance across several workstreams. The deterministic evaluator came first, including hand parsing, probability summaries, compact output, and verbose reports. Later work added a card-data importer and conservative role-tagging audit layer, while deliberately keeping those audited tags out of the live recommendation math until they are ready.
 
-The agent workstream added a narrow Agent Skill, a tool bridge, a Gemini-backed runner, and trajectory logging. AI assistance was most useful for keeping the project organized: turning vague capstone goals into testable slices, drafting docs, identifying guardrails, and checking that new agent behavior did not blur the line between generated explanation and deterministic math.
+The agent workstream added a narrow Agent Skill, a tool bridge, a Gemini-backed runner, trajectory logging, and a small MCP stdio server. AI assistance was most useful for keeping the project organized: turning vague capstone goals into testable slices, drafting docs, identifying guardrails, and checking that new integration behavior did not blur the line between generated explanation and deterministic math.
 
 ## Limitations
 
@@ -106,4 +117,4 @@ The agent also depends on structured inputs. It can help translate a natural-lan
 
 ## Future Work
 
-Future versions could connect audited role tags to the evaluator, add London mulligan bottom-card recommendations, support custom deck imports as a default workflow, and expand test coverage for multi-turn clarification. Another strong direction is an optional MCP wrapper so other agent environments can call the deterministic evaluator with the same guardrails.
+Future versions could connect audited role tags to the evaluator, add London mulligan bottom-card recommendations, support custom deck imports as a default workflow, add more MCP tools, support richer multi-tool planning, expand client integrations, and broaden test coverage for multi-turn clarification.

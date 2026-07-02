@@ -1,8 +1,8 @@
 # Mulligan Coach
 
-Mulligan Coach is a Python command-line tool for evaluating Magic: The Gathering Limited opening hands. It helps a player decide whether a seven-card hand is likely to be a keep or mulligan by showing the hand's mana, color, curve, and card-access risks.
+Mulligan Coach is a Python command-line tool for evaluating Magic: The Gathering Limited opening hands. It is a live-draw-centered mulligan coach: it asks whether the current hand functions, what meaningful draws improve it by Turn 3, and whether the hand is better than taking the next hand size.
 
-The project is built for a capstone demo: the evaluator is small enough to inspect, the output has both compact and detailed modes, and the data pipeline demonstrates how real card data can be imported, normalized, tagged, and audited.
+The project is built for a capstone demo: the evaluator is small enough to inspect, the output has both compact and detailed modes, and the data pipeline demonstrates how real card data can be imported, normalized, tagged, and audited. It is designed for borderline decisions, not perfect card-level MTG understanding.
 
 ## Capstone Agent Architecture
 
@@ -12,7 +12,7 @@ Mulligan Coach also includes a minimal agent layer documented in [docs/agent_des
 - A Gemini-backed agent/tool loop in `agent_runner.py`.
 - Security guardrails and runtime trajectory logging.
 - A deployable local CLI/public repo shape.
-- Optional future MCP wrapping around the deterministic evaluator.
+- An implemented MCP stdio server that exposes the deterministic evaluator as a tool.
 
 ## Project Purpose
 
@@ -24,7 +24,9 @@ Limited mulligan decisions are hard because a hand can look playable while still
 - relying on a mana creature that cannot currently be cast
 - keeping too many expensive cards
 
-Mulligan Coach turns those risks into a clear report and recommendation.
+Mulligan Coach turns those risks into a clear report and recommendation. The model treats missing color as a spectrum: a hand with some working plays is different from a hand that cannot play Magic at all. It also separates functionality from card quality, so expensive or narrow cards are not counted as live draws just because they are in the deck.
+
+The recommendation compares the hand against the next random hand size. For example, a seven-card hand is judged against a random six, a six-card hand against a random five, and a five-card hand against a random four. Every mulligan lowers the standard for what counts as keepable.
 
 ## Run The Evaluator
 
@@ -34,10 +36,16 @@ From the repository root, run compact mode:
 py -3 main.py
 ```
 
-Run the detailed HAND MATH REPORT:
+Run one compact saved-hand example:
 
 ```bash
-py -3 main.py --verbose
+py -3 main.py --hand "p Forest, Mountain, Llanowar Elves, Goblin Piker, Giant Growth, Centaur Courser, Colossal Dreadmaw"
+```
+
+Run one verbose saved-hand example with the detailed HAND MATH REPORT:
+
+```bash
+py -3 main.py --verbose --hand "d Mountain, Mountain, Llanowar Elves, Shock, Centaur Courser, Colossal Dreadmaw, Volcanic Dragon"
 ```
 
 The CLI accepts seven cards as menu numbers or card names:
@@ -63,6 +71,16 @@ d 1,2,3,4,5,6,7
 ```bash
 py -3 -m unittest discover -s tests -p "test*.py"
 ```
+
+## Run The MCP Server
+
+`mcp_server.py` exposes `evaluate_opening_hand` over stdio for MCP-compatible clients:
+
+```bash
+py -3 mcp_server.py
+```
+
+MCP calls relay deterministic evaluator output from the same local engine used by the CLI and agent bridge. The MCP layer does not invent recommendations, probabilities, confidence labels, or access numbers.
 
 ## Card Data Importer
 
@@ -96,7 +114,8 @@ Generated data files:
 
 ## Current Limitations
 
-- The tool evaluates opening-hand functionality, not full gameplay.
+- The tool evaluates opening-hand functionality and meaningful live draws, not full gameplay.
+- It does not claim perfect card-level MTG understanding or matchup-aware strategy.
 - London mulligan bottom-card decisions are not modeled.
 - Active `Llanowar Elves`-style mana access assumes the creature survives.
 - Combined bottleneck estimates are explanatory summaries, not exact joint probabilities.

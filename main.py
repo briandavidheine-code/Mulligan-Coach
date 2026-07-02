@@ -9,10 +9,10 @@ from skills.probability import calculate_hand_percentile
 def display_welcome():
     """Prints a welcome header for the Mulligan Coach application."""
     print("=" * 60)
-    print("               MULLIGAN COACH - MTG LIMITED (V1)")
+    print("               MULLIGAN COACH - MTG LIMITED (V3)")
     print("=" * 60)
     print("Welcome! This tool evaluates MTG Limited opening hands (40-card decks)")
-    print("using simple heuristics for lands, colors, curve, and early plays.\n")
+    print("using live draws, hand-size baselines, colors, curve, and early plays.\n")
 
 
 def display_deck(deck: list, decklist_path: str = None):
@@ -312,10 +312,64 @@ def print_card_role_notes(hand: list) -> bool:
         print(f"- {card} has Basic landcycling {{{cost}}}; if you can reach {cost} mana, it can find a basic land instead of needing to be cast as a {get_card_metadata(card)['mana_value']}-drop.")
     return printed
 
+def format_live_draw_line(live_draws: dict, play_draw: str = None) -> str:
+    if live_draws.get("required") is False:
+        return live_draws.get("summary") or "Not required - this hand is already functional."
+
+    count = live_draws.get("count", 0)
+    noun = "draw" if count == 1 else "draws"
+    hit = live_draws.get("hit_rate_by_turn_3", {"play": 0, "draw": 0})
+    if play_draw == "play":
+        odds = f"{hit['play']}% on the play"
+    elif play_draw == "draw":
+        odds = f"{hit['draw']}% on the draw"
+    else:
+        odds = f"{hit['play']}% play / {hit['draw']}% draw"
+    return f"{count} meaningful repair/improvement {noun} by Turn 3 ({odds})"
+
+def format_critical_hit_lines(critical_hit: dict) -> list:
+    if not critical_hit:
+        return []
+    count = critical_hit.get("live_source_count", 0)
+    source_noun = "source" if count == 1 else "sources"
+    return [
+        f"Critical Hit: {critical_hit['summary']}.",
+        "This uses the same two-draw window as the play-by-Turn-3 calculation.",
+        f"Live Draws: {count} lands/mana {source_noun} can provide the second mana source.",
+    ]
+
 def print_compact_report(report: dict, result: dict, hand: list, play_draw: str = None):
     print("\n" + "=" * 60)
     print("HAND SUMMARY")
     print("=" * 60)
+
+    baseline = result.get("baseline_comparison")
+    if baseline:
+        current = baseline["current_hand_size"]
+        current_baseline = baseline.get("current_baseline")
+        current_text = f"{current} cards" if current != 1 else "1 card"
+        if current_baseline is None:
+            print(f"\nBaseline: {baseline['summary']}")
+        else:
+            print(f"\nBaseline: {current_text} ({current_baseline}% baseline) vs random {baseline['next_hand_size']} ({baseline['next_baseline']}% baseline).")
+            print(f"Comparison: {baseline['summary']}")
+
+    critical_hit = report.get("critical_hit")
+    if critical_hit:
+        for line in format_critical_hit_lines(critical_hit):
+            print(line)
+    else:
+        live_draws = report.get("live_draws")
+        if live_draws:
+            print(f"Live Draws: {format_live_draw_line(live_draws, play_draw)}")
+            if live_draws.get("draw_quality"):
+                print(f"Draw quality: {live_draws['draw_quality']}")
+
+    if result.get("functionality_summary"):
+        print(result["functionality_summary"])
+    if result.get("hit_miss_summary"):
+        print(result["hit_miss_summary"])
+
     print("\nMana Modifiers:")
     print_modifier_summary(report)
     print_card_role_notes(hand)
@@ -523,6 +577,22 @@ def print_verbose_report(report: dict):
             print(f"  * Color Access: Play {spell['chance_required_color_by_curve_turn_on_play']}% | Draw {spell['chance_required_color_by_curve_turn_on_draw']}%")
             print(f"  * Combined (bottleneck estimate): Play {spell['chance_color_and_land_access_by_curve_turn_on_play']}% | Draw {spell['chance_color_and_land_access_by_curve_turn_on_draw']}%")
 
+    if report.get("critical_hit"):
+        print("\nCritical Hit Window:")
+        for line in format_critical_hit_lines(report["critical_hit"]):
+            print(f"- {line}")
+
+    if report.get("live_draws") and not report.get("critical_hit"):
+        live = report["live_draws"]
+        print("\nLive Draws by Turn 3:")
+        print(f"- {format_live_draw_line(live)}")
+        if live.get("draw_quality"):
+            print(f"- Draw quality: {live['draw_quality']}")
+        if live.get("reasons"):
+            for reason, count in sorted(live["reasons"].items()):
+                noun = "card" if count == 1 else "cards"
+                print(f"- {reason}: {count} {noun}")
+
     if report["mana_modifiers"]:
         print("\nMana Modifiers in Hand:")
         for mod in report["mana_modifiers"]:
@@ -557,7 +627,7 @@ def print_evaluation_for_hand(deck: list, hand: list, play_draw: str = None, ver
     print_selected_hand(hand)
     print("-" * 40)
 
-    result = evaluate_opening_hand(hand)
+    result = evaluate_opening_hand(hand, play_draw=play_draw)
 
     hand_percentile = None
     percentile_error = None
@@ -568,6 +638,8 @@ def print_evaluation_for_hand(deck: list, hand: list, play_draw: str = None, ver
 
     print(f"\nRecommendation: {result['recommendation']}")
     print(f"\nKeep Confidence:\n{result['confidence']}")
+    if result.get("baseline_comparison"):
+        print(f"\nNext-hand comparison: {result['baseline_comparison']['summary']}")
 
     if hand_percentile is not None:
         print(f"\nDeck-relative percentile: {hand_percentile}%")
@@ -585,7 +657,7 @@ def print_evaluation_for_hand(deck: list, hand: list, play_draw: str = None, ver
     elif percentile_error:
         print(f"\nDeck-relative percentile: {percentile_error}")
 
-    report = build_hand_math_report(deck, hand)
+    report = build_hand_math_report(deck, hand, result["recommendation"], result["confidence"], play_draw)
     if report:
         if verbose:
             print_verbose_report(report)

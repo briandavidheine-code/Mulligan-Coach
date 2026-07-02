@@ -99,10 +99,18 @@ Deck-relative percentile: 100.0%
                     log_path,
                 )
 
-        self.assertEqual(code, 2)
-        self.assertIn("Set GOOGLE_API_KEY or GEMINI_API_KEY", output.getvalue())
-        self.assertIn("KEEP", output.getvalue())
-        self.assertIn("Atlantis Attacks", output.getvalue())
+        self.assertEqual(code, 0)
+        rendered = output.getvalue()
+        self.assertIn("Set GOOGLE_API_KEY or GEMINI_API_KEY", rendered)
+        self.assertIn("Recommendation: KEEP", rendered)
+        self.assertIn("Next-hand comparison:", rendered)
+        self.assertIn("HAND SUMMARY", rendered)
+        self.assertIn("Baseline: 7 cards", rendered)
+        self.assertIn("Live Draws:", rendered)
+        self.assertIn("Functionality:", rendered)
+        self.assertIn("Hit/miss case:", rendered)
+        self.assertIn("The miss case is still playable", rendered)
+        self.assertIn("Atlantis Attacks", rendered)
 
         entries = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(entries), 1)
@@ -130,9 +138,17 @@ Deck-relative percentile: 100.0%
                     "data/demo_msh_deck.txt",
                 )
 
-        self.assertEqual(code, 2)
-        self.assertIn("Deterministic evaluator result:", output.getvalue())
-        self.assertIn("KEEP", output.getvalue())
+        self.assertEqual(code, 0)
+        rendered = output.getvalue()
+        self.assertNotIn("Deterministic evaluator result:", rendered)
+        self.assertIn("Recommendation: KEEP", rendered)
+        self.assertIn("Next-hand comparison:", rendered)
+        self.assertIn("HAND SUMMARY", rendered)
+        self.assertIn("Baseline: 7 cards", rendered)
+        self.assertIn("Live Draws:", rendered)
+        self.assertIn("Functionality:", rendered)
+        self.assertIn("Hit/miss case:", rendered)
+        self.assertIn("The miss case is still playable", rendered)
 
         entries = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(entries[0]["parsed_deck_file"], "data/demo_msh_deck.txt")

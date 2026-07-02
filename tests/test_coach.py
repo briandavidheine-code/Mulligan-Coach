@@ -51,11 +51,11 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertTrue(any("7-land" in r for r in result["reasons"]))
         
     def test_evaluate_hand_one_land(self):
-        """A hand with 1 land and no castable plays is MULLIGAN. If has 1-mana play, is CLOSE."""
+        """A hand with 1 land and no castable plays is MULLIGAN. If has 1-mana play, is BORDERLINE."""
         # Case A: Forest + Llanowar Elves (castable early play)
         hand = ["Forest", "Llanowar Elves", "Goblin Piker", "Centaur Courser", "Volcanic Dragon", "Colossal Dreadmaw", "Shock"]
         result = evaluate_opening_hand(hand)
-        self.assertEqual(result["recommendation"], "CLOSE")
+        self.assertEqual(result["recommendation"], "BORDERLINE")
         self.assertEqual(result["confidence"], "Low")
         
         # Case B: Mountain + only Green cards or expensive cards
@@ -65,11 +65,11 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(result["confidence"], "High")
         
     def test_evaluate_hand_five_lands(self):
-        """A hand with 5 lands should be CLOSE if we have castable plays, otherwise MULLIGAN (not auto-mulligan)."""
+        """A hand with 5 lands should be BORDERLINE if we have castable plays, otherwise MULLIGAN (not auto-mulligan)."""
         # Case A: 5 lands, 2 spells (Llanowar Elves, Giant Growth - castable)
         hand = ["Forest", "Forest", "Mountain", "Mountain", "Forest", "Llanowar Elves", "Giant Growth"]
         result = evaluate_opening_hand(hand)
-        self.assertEqual(result["recommendation"], "CLOSE")
+        self.assertEqual(result["recommendation"], "BORDERLINE")
         self.assertEqual(result["confidence"], "Medium")
         
         # Case B: 5 lands, 2 spells (Volcanic Dragon, Colossal Dreadmaw - both uncastable with 5 lands)
@@ -79,11 +79,11 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertEqual(result["confidence"], "Medium")
 
     def test_evaluate_hand_six_lands(self):
-        """A 6-land hand with an early play is CLOSE, otherwise MULLIGAN."""
+        """A 6-land hand with an early play is BORDERLINE, otherwise MULLIGAN."""
         # Shock is castable with a Mountain
         hand = ["Forest", "Forest", "Forest", "Mountain", "Mountain", "Mountain", "Shock"]
         result = evaluate_opening_hand(hand)
-        self.assertEqual(result["recommendation"], "CLOSE")
+        self.assertEqual(result["recommendation"], "BORDERLINE")
         self.assertEqual(result["confidence"], "Medium")
 
         # Volcanic Dragon (6 mana) is uncastable with 6 lands (requires RR, which we have, but needs 6 lands, which is fine, but it's not early play)
@@ -110,7 +110,7 @@ class TestMulliganCoach(unittest.TestCase):
         self.assertTrue(any("Color mismatch" in r or "All spells" in r for r in result["risks"] + result["reasons"]))
 
     def test_hand_score(self):
-        """Verifies that clear mulligans get low scores, solid keeps get high scores, and close hands are in the middle."""
+        """Verifies that clear mulligans get low scores, solid keeps get high scores, and borderline hands are in the middle."""
         # 1. Clear mulligan (0 lands)
         hand_0_land = ["Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser", "Giant Growth", "Volcanic Dragon", "Colossal Dreadmaw"]
         score_0_land = evaluate_opening_hand(hand_0_land)["hand_score"]
@@ -121,10 +121,10 @@ class TestMulliganCoach(unittest.TestCase):
         score_solid_keep = evaluate_opening_hand(hand_solid_keep)["hand_score"]
         self.assertGreaterEqual(score_solid_keep, 70)
 
-        # 3. Close hand (5 lands with castable plays)
-        hand_close = ["Forest", "Forest", "Mountain", "Mountain", "Forest", "Llanowar Elves", "Giant Growth"]
-        score_close = evaluate_opening_hand(hand_close)["hand_score"]
-        self.assertTrue(35 <= score_close <= 65)
+        # 3. Borderline hand (5 lands with castable plays)
+        hand_borderline = ["Forest", "Forest", "Mountain", "Mountain", "Forest", "Llanowar Elves", "Giant Growth"]
+        score_borderline = evaluate_opening_hand(hand_borderline)["hand_score"]
+        self.assertTrue(35 <= score_borderline <= 65)
 
     def test_calculate_hand_percentile_range(self):
         """Verifies that calculate_hand_percentile returns a float within [0.0, 100.0]."""
@@ -806,6 +806,187 @@ class TestMulliganCoach(unittest.TestCase):
 
         self.assertNotIn("With active Llanowar Elves", output)
         self.assertNotIn("Modifier-Adjusted Card Access by Curve Turn", output)
+
+    def test_active_llanowar_consistency_in_compact_output(self):
+        """Active Llanowar Elves should be treated as active and should not be described as stranded."""
+        hand = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("Llanowar Elves active", output)
+        self.assertNotIn("Llanowar Elves inactive", output)
+        self.assertNotIn("stranded without a green source", output)
+        self.assertIn("Centaur Courser is accessible with active Llanowar Elves", output)
+
+    def test_stranded_llanowar_counts_green_sources_as_live_draws(self):
+        """A missing green source should strand Llanowar Elves and make Forests meaningful live draws."""
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Mountain", "Mountain", "Llanowar Elves", "Shock", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        result = evaluate_opening_hand(hand, deck)
+        live = result["hand_math_report"]["live_draws"]
+
+        self.assertIn("Llanowar Elves would normally improve this hand", " ".join(result["coaching_summary"]))
+        self.assertIn("missing color source", live["reasons"])
+        self.assertGreaterEqual(live["reasons"]["missing color source"], 1)
+
+    def test_compact_output_uses_v3_summary_without_contradiction(self):
+        """Compact output should show baseline, functionality, live draws, and hit/miss logic."""
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand)
+
+        self.assertIn("Baseline: 7 cards", output)
+        self.assertIn("random 6", output)
+        self.assertIn("Live Draws:", output)
+        self.assertIn("meaningful repair/improvement", output)
+        self.assertIn("Functionality:", output)
+        self.assertIn("Hit case:", output)
+        self.assertIn("Miss case:", output)
+
+    def test_live_draw_and_card_grammar(self):
+        """Singular and plural live draw/card wording should agree."""
+        from skills.evaluate_hand import pluralize
+        import main as coach_cli
+
+        self.assertEqual(pluralize(1, "card"), "card")
+        self.assertEqual(pluralize(2, "card"), "cards")
+        one = {"count": 1, "hit_rate_by_turn_3": {"play": 0, "draw": 0}}
+        two = {"count": 2, "hit_rate_by_turn_3": {"play": 0, "draw": 0}}
+        self.assertIn("1 meaningful repair/improvement draw", coach_cli.format_live_draw_line(one))
+        self.assertIn("2 meaningful repair/improvement draws", coach_cli.format_live_draw_line(two))
+
+    def test_strong_functional_keep_suppresses_live_draw_count(self):
+        """Clearly functional high-confidence keeps should not be framed around live-draw math."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+
+        deck = parse_decklist("data/demo_msh_deck.txt")
+        hand = ["Island", "Plains", "Avengers Tower", "A.I.M. Scientists", "Atlantis Attacks", "Bold Biochemist", "Brave Brawler"]
+        result = evaluate_opening_hand(hand)
+        report = build_hand_math_report(deck, hand, result["recommendation"], result["confidence"])
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "play")
+
+        self.assertEqual(result["recommendation"], "KEEP")
+        self.assertEqual(result["confidence"], "High")
+        self.assertIn("Live Draws: Not required", output)
+        self.assertIn("Draw quality: High", output)
+        self.assertIn("Hit/miss case: No specific hit is needed", output)
+        self.assertNotIn("meaningful repair/improvement draws by Turn 3", output)
+        self.assertNotIn("another mana source unlocks", output)
+
+    def test_borderline_missing_color_keeps_live_draw_math(self):
+        """Borderline missing-color hands should still show repair/improvement draw math."""
+        hand = ["Mountain", "Mountain", "Llanowar Elves", "Shock", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        coach_cli, report, result = self._build_cli_report(hand)
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "play")
+
+        self.assertEqual(result["recommendation"], "BORDERLINE")
+        self.assertIn("Live Draws:", output)
+        self.assertIn("meaningful repair/improvement draws by Turn 3", output)
+        self.assertIn("finding the missing color", output)
+        self.assertIn("only one card is currently castable", output)
+
+    def test_top_heavy_live_draws_do_not_count_expensive_threats(self):
+        """Top-heavy repair outs should not include extra expensive threats as live draws."""
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Forest", "Mountain", "Centaur Courser", "Colossal Dreadmaw", "Colossal Dreadmaw", "Volcanic Dragon", "Volcanic Dragon"]
+        result = evaluate_opening_hand(hand, deck)
+        live_cards = result["hand_math_report"]["live_draws"]["cards"]
+
+        self.assertNotIn("Colossal Dreadmaw", live_cards)
+        self.assertNotIn("Volcanic Dragon", live_cards)
+        self.assertIn("Shock", live_cards)
+        self.assertIn("Goblin Piker", live_cards)
+
+    def test_one_land_on_draw_shows_turn_two_critical_hit(self):
+        """One-landers on the draw should focus on land 2 by Turn 2."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Forest", "Llanowar Elves", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw", "Shock", "Goblin Piker"]
+        result = evaluate_opening_hand(hand, play_draw="draw")
+        report = build_hand_math_report(deck, hand, result["recommendation"], result["confidence"], "draw")
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "draw")
+
+        self.assertIn("Critical Hit: needs land 2 by Turn 2 on the draw", output)
+        self.assertIn("same two-draw window as the play-by-Turn-3 calculation", output)
+        self.assertIn("lands/mana sources can provide the second mana source", output)
+        self.assertIn("drawing land 2 by Turn 2 makes the hand functional", output)
+        self.assertIn("missing land 2 by Turn 2 is costly", output)
+
+    def test_one_land_on_draw_uses_two_draw_probability_window(self):
+        """Critical hit odds should use the same two-draw window as play by Turn 3."""
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+        from skills.probability import hypergeometric_cumulative
+
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Forest", "Llanowar Elves", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw", "Shock", "Goblin Piker"]
+        result = evaluate_opening_hand(hand, play_draw="draw")
+        report = build_hand_math_report(deck, hand, result["recommendation"], result["confidence"], "draw")
+        critical = report["critical_hit"]
+        expected = round(hypergeometric_cumulative(1, 2, critical["live_source_count"], report["remaining_deck_size"]) * 100, 1)
+
+        self.assertEqual(critical["draw_steps"], 2)
+        self.assertEqual(critical["equivalent_window"], "play by Turn 3")
+        self.assertEqual(critical["probability"], expected)
+
+    def test_one_land_on_play_remains_more_skeptical(self):
+        """The special Turn 2 critical window should not appear for one-landers on the play."""
+        import main as coach_cli
+        from skills.evaluate_hand import build_hand_math_report, evaluate_opening_hand
+
+        deck = parse_decklist(self.sample_deck_path)
+        hand = ["Forest", "Llanowar Elves", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw", "Shock", "Goblin Piker"]
+        result = evaluate_opening_hand(hand, play_draw="play")
+        report = build_hand_math_report(deck, hand, result["recommendation"], result["confidence"], "play")
+        output = self._capture_output(coach_cli.print_compact_report, report, result, hand, "play")
+
+        self.assertEqual(result["recommendation"], "BORDERLINE")
+        self.assertEqual(result["confidence"], "Low")
+        self.assertNotIn("Critical Hit:", output)
+        self.assertIn("meaningful repair/improvement draws by Turn 3", output)
+
+    def test_one_land_on_draw_with_cheap_play_is_borderline(self):
+        """A supported one-lander on the draw can stay in the decision space."""
+        hand = ["Forest", "Llanowar Elves", "Giant Growth", "Centaur Courser", "Colossal Dreadmaw", "Shock", "Goblin Piker"]
+        result = evaluate_opening_hand(hand, play_draw="draw")
+
+        self.assertEqual(result["recommendation"], "BORDERLINE")
+        self.assertEqual(result["confidence"], "Medium")
+        self.assertTrue(any("land 2 by Turn 2" in reason for reason in result["reasons"] + result["risks"]))
+
+    def test_one_land_on_draw_no_cheap_play_remains_mulligan(self):
+        """A one-lander without an active cheap play should stay a mulligan even on the draw."""
+        hand = ["Mountain", "Llanowar Elves", "Centaur Courser", "Volcanic Dragon", "Colossal Dreadmaw", "Giant Growth", "Centaur Courser"]
+        result = evaluate_opening_hand(hand, play_draw="draw")
+
+        self.assertEqual(result["recommendation"], "MULLIGAN")
+        self.assertEqual(result["confidence"], "High")
+
+    def test_baseline_comparison_close_to_grammar(self):
+        """Baseline summaries should not say close to than."""
+        hand = ["Mountain", "Mountain", "Llanowar Elves", "Shock", "Centaur Courser", "Colossal Dreadmaw", "Volcanic Dragon"]
+        summary = evaluate_opening_hand(hand)["baseline_comparison"]["summary"]
+
+        self.assertIn("close to a random six", summary)
+        self.assertNotIn("close to than", summary)
+
+    def test_six_card_two_land_coherent_hand_is_likely_keep(self):
+        """Six-card 2-landers with a coherent early plan should be likely keeps."""
+        hand = ["Forest", "Mountain", "Llanowar Elves", "Goblin Piker", "Shock", "Centaur Courser"]
+        result = evaluate_opening_hand(hand)
+
+        self.assertEqual(result["recommendation"], "KEEP")
+        self.assertIn("random five", " ".join(result["reasons"] + [result["baseline_comparison"]["summary"]]))
+
+    def test_five_card_coherent_hand_keeps_lower_standard(self):
+        """Five-card coherent hands should be kept more often than a strict seven-card standard."""
+        hand = ["Forest", "Mountain", "Shock", "Goblin Piker", "Centaur Courser"]
+        result = evaluate_opening_hand(hand)
+
+        self.assertEqual(result["recommendation"], "KEEP")
+        self.assertIn("random four", " ".join(result["reasons"] + [result["baseline_comparison"]["summary"]]))
 
     def test_verbose_flag_parser(self):
         """CLI parser should accept --verbose."""

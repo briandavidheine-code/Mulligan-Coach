@@ -1,1 +1,5 @@
 pytest>=7.0.0
+# Required for the Gemini-backed agent runner (agent_runner.py).
+google-genai>=1.0.0
+# Optional: required only for the MCP server wrapper (mcp_server.py).
+mcp>=1.2.0

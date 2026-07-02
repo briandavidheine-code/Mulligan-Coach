@@ -227,20 +227,10 @@ Tool stderr:
 
 
 def fallback_response(tool_output: dict[str, Any]) -> str:
-    summary = tool_output["summary"]
     if tool_output["returncode"] != 0:
         return "The deterministic evaluator failed:\n" + (tool_output["stderr"] or tool_output["stdout"])
 
-    lines = []
-    if summary.get("recommendation"):
-        lines.append(f"{summary['recommendation']}.")
-    if summary.get("confidence"):
-        lines.append(f"Confidence: {summary['confidence']}.")
-    if summary.get("percentile"):
-        lines.append(f"Deck-relative percentile: {summary['percentile']}.")
-    for issue in summary.get("access_issues", []):
-        lines.append(issue)
-    return "\n".join(lines) if lines else tool_output["stdout"]
+    return tool_output["stdout"].strip()
 
 
 def append_trajectory(log_path: Path, entry: dict[str, Any]) -> None:
@@ -273,11 +263,11 @@ def run_agent(user_request: str, model: str, log_path: Path, deck_file: str | No
             trajectory["tool_input"] = {"deck_file": local_parse.deck_file, "hand": local_parse.hand}
             tool_output = run_evaluator_tool(local_parse.deck_file, local_parse.hand)
             trajectory["tool_output_summary"] = tool_output["summary"]
-            final_response = f"{missing_key_note}\n\nDeterministic evaluator result:\n{fallback_response(tool_output)}"
+            final_response = f"{missing_key_note}\n\n{fallback_response(tool_output)}"
             trajectory["final_response"] = final_response
             append_trajectory(log_path, trajectory)
             print(final_response)
-            return 2
+            return 0
 
         message = f"{missing_key_note} Please provide both a deck file and a seven-card hand."
         trajectory["tool_called"] = False

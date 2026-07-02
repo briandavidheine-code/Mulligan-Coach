@@ -30,6 +30,8 @@ flowchart TD
     F --> B
     B --> G["Grounded coaching response"]
     B --> H["Trajectory log<br/>logs/agent_trajectory.jsonl"]
+    I["MCP-compatible client"] --> J["MCP stdio server<br/>mcp_server.py"]
+    J --> E
 ```
 
 Core flow:
@@ -61,6 +63,14 @@ The bridge lives at:
 `skills/mulligan-eval/scripts/evaluate_hand.py`
 
 It is a thin adapter to the existing Mulligan Coach CLI path. It normalizes full play/draw words into the evaluator's existing `p`/`d` input format, then delegates to the checked-in engine.
+
+### MCP Server
+
+The MCP server lives at:
+
+`mcp_server.py`
+
+It is an optional implemented integration layer for MCP-compatible clients. The server exposes one tool, `evaluate_opening_hand`, over stdio and delegates to the same deterministic evaluator used by the CLI and agent bridge. MCP tool calls relay evaluator output; they do not invent probabilities, recommendations, confidence labels, or access percentages.
 
 ## Guardrail Principle
 
@@ -108,6 +118,7 @@ Security posture:
 - Gemini API keys are read only from environment variables.
 - Deterministic math and recommendation logic remain the source of truth.
 - Tool output is the only source for numerical claims in agent responses.
+- MCP output relays deterministic evaluator results instead of generating new numerical claims.
 - Runtime trajectory logs are ignored by git.
 - The importer network policy is Scryfall-only for card metadata fetches.
 - Role tagging and role audit reports are designed for human review before data is trusted or connected to gameplay decisions.
@@ -125,5 +136,6 @@ Security posture:
 - Polish response style and coaching tone.
 - Integrate sealed analyzer work when ready.
 - Add a game tracker for live draw/play sequencing.
-- Add an optional MCP wrapper around the deterministic evaluator.
+- Add more MCP tools and client integrations.
+- Support richer multi-tool planning.
 - Expand eval coverage for multi-turn agent behavior and clarification flows.

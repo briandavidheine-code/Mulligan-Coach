@@ -1,5 +1,35 @@
 from skills.parse_deck import get_card_metadata
 
+HAND_SIZE_BASELINES = {
+    7: 64,
+    6: 54,
+    5: 42,
+    4: 28,
+    3: 11,
+    2: 1,
+    1: 1,
+}
+
+HIT_RATE_TABLE = {
+    6: {"play": 34, "draw": 46},
+    8: {"play": 43, "draw": 58},
+    10: {"play": 52, "draw": 68},
+    12: {"play": 60, "draw": 76},
+    14: {"play": 68, "draw": 82},
+    16: {"play": 74, "draw": 88},
+    18: {"play": 80, "draw": 92},
+}
+
+NUMBER_WORDS = {
+    1: "one",
+    2: "two",
+    3: "three",
+    4: "four",
+    5: "five",
+    6: "six",
+    7: "seven",
+}
+
 def build_card_info(hand: list) -> tuple:
     """
     Parses each card name in the hand and retrieves its metadata.
@@ -266,12 +296,119 @@ def describe_expensive_spells(expensive_spells: list, num_lands: int) -> str:
         return f"Late-game plan: expensive spells ({spell_names}) can act as finishers once mana is developed."
     return ""
 
-def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
+def pluralize(count: int, singular: str, plural: str = None) -> str:
+    return singular if count == 1 else (plural or f"{singular}s")
+
+def describe_next_hand_size(hand_size: int) -> str:
+    next_size = max(1, hand_size - 1)
+    return NUMBER_WORDS.get(next_size, str(next_size))
+
+def build_baseline_comparison(hand_size: int, hand_score: int) -> dict:
+    next_size = max(1, hand_size - 1)
+    next_baseline = HAND_SIZE_BASELINES.get(next_size, 1)
+    current_baseline = HAND_SIZE_BASELINES.get(hand_size)
+
+    if hand_score >= next_baseline + 8:
+        verdict = "better"
+    elif hand_score <= next_baseline - 8:
+        verdict = "worse"
+    else:
+        verdict = "close to"
+
+    next_word = describe_next_hand_size(hand_size)
+    if verdict == "close to":
+        summary = f"This hand looks close to a random {next_word} ({next_baseline}% baseline)."
+    else:
+        summary = f"This hand looks {verdict} than a random {next_word} ({next_baseline}% baseline)."
+    return {
+        "current_hand_size": hand_size,
+        "current_baseline": current_baseline,
+        "next_hand_size": next_size,
+        "next_baseline": next_baseline,
+        "verdict": verdict,
+        "summary": summary,
+    }
+
+def estimate_live_draw_hit_rate(live_draw_count: int) -> dict:
+    if live_draw_count <= 0:
+        return {"play": 0, "draw": 0}
+
+    table_counts = sorted(HIT_RATE_TABLE)
+    nearest = min(table_counts, key=lambda count: abs(count - live_draw_count))
+    return HIT_RATE_TABLE[nearest].copy()
+
+def describe_functionality(features: dict) -> str:
+    num_lands = features["land_count"]
+    castable_count = features["castable_spell_count"]
+    missing_count = features["missing_color_spell_count"]
+    early_turn = features["earliest_castable_spell_turn"]
+
+    if num_lands == 0:
+        return "Functionality: no mana sources, so the hand cannot play Magic yet."
+    if num_lands >= 6:
+        return "Functionality: mana is available, but the hand is short on action."
+    if castable_count == 0:
+        return "Functionality: the hand has mana but no currently castable spell."
+    if early_turn in [1, 2]:
+        if missing_count:
+            return "Functionality: the hand has early plays, but part of the hand waits on a missing color."
+        return "Functionality: the hand can start playing early and has working mana."
+    if early_turn == 3:
+        return "Functionality: the hand can play Magic, but its first real play is slower."
+    return "Functionality: the hand is clunky and needs help before it develops cleanly."
+
+def is_already_functional_keep(features: dict, recommendation: str = "KEEP", confidence: str = "High") -> bool:
+    return (
+        recommendation == "KEEP" and
+        confidence == "High" and
+        2 <= features["land_count"] <= 4 and
+        features["castable_spell_count"] >= 2 and
+        features["earliest_castable_spell_turn"] in [1, 2] and
+        features["missing_color_spell_count"] == 0
+    )
+
+def describe_hit_miss_case(features: dict, recommendation: str, confidence: str = "High", play_draw: str = None) -> str:
+    missing_color_count = features["missing_color_spell_count"]
+    future_mana_count = features["future_mana_spell_count"]
+    castable_count = features["castable_spell_count"]
+    expensive_count = features["expensive_spell_count"]
+
+    if is_already_functional_keep(features, recommendation, confidence):
+        return "Hit/miss case: No specific hit is needed. The miss case is still playable because the hand has mana, early plays, and fixing."
+
+    if features["land_count"] == 1 and play_draw == "draw":
+        return "Hit case: drawing land 2 by Turn 2 makes the hand functional. Miss case: missing land 2 by Turn 2 is costly because the hand likely falls behind immediately."
+
+    if missing_color_count:
+        hit = f"Hit case: finding the missing color unlocks {missing_color_count} {pluralize(missing_color_count, 'card')}"
+    elif features["land_count"] < 3 and future_mana_count:
+        hit = "Hit case: finding another early mana source repairs the curve"
+    elif castable_count == 0:
+        hit = "Hit case: finding a cheap castable spell gives the hand an early play"
+    else:
+        hit = "Hit case: a meaningful repair draw improves pressure, interaction, or mana smoothing"
+
+    if expensive_count >= 3 and future_mana_count:
+        hit += ", while extra top-end is not counted as repairing the hand"
+    hit += "."
+
+    if castable_count > 1:
+        miss = "Miss case: the hand can still make a play, so missing is survivable."
+    elif castable_count == 1:
+        miss = "Miss case: only one card is currently castable, so missing is costly."
+    elif recommendation == "MULLIGAN":
+        miss = "Miss case: without help, the hand mostly fails to play Magic."
+    else:
+        miss = "Miss case: the hand is still awkward and must draw out of trouble."
+
+    return f"{hit} {miss}"
+
+def evaluate_opening_hand(hand: list, deck: list = None, play_draw: str = None) -> dict:
     """
     Evaluates a 7-card opening hand using rule-based MTG Limited heuristics.
     
     Returns a dictionary with:
-      - "recommendation": "KEEP", "MULLIGAN", or "CLOSE"
+      - "recommendation": "KEEP", "MULLIGAN", or "BORDERLINE"
       - "confidence": "Low", "Medium", or "High"
       - "reasons": list of strings explaining why
       - "risks": list of strings explaining risks
@@ -317,7 +454,7 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
     elif num_lands == 6:
         # Close only if the 1 spell is a cheap, castable play (turn 1 or 2)
         if earliest_castable_spell_turn in [1, 2]:
-            recommendation = "CLOSE"
+            recommendation = "BORDERLINE"
             confidence = "Medium"
             reasons.append(f"Contains a castable early play: '{castable_spells[0]['name']}'.")
             risks.append("Extremely high risk of flooding (drawing too many lands) with 6 lands already.")
@@ -328,12 +465,16 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
             risks.append("High risk of mana flood; the single spell is either uncastable or too slow.")
             
     elif num_lands == 1:
-        # Close if we have 1-mana castable spells (earliest_castable_spell_turn in [1, 2])
+        # One-landers are speculative. On the draw, the real test is land 2 by Turn 2.
         if earliest_castable_spell_turn in [1, 2]:
-            recommendation = "CLOSE"
-            confidence = "Low"
+            recommendation = "BORDERLINE"
+            confidence = "Medium" if play_draw == "draw" else "Low"
             reasons.append("Contains 1-mana castable spell(s) to start the game.")
-            risks.append("Extremely high risk of mana screw. You must draw lands immediately to play other spells.")
+            if play_draw == "draw":
+                reasons.append("On the draw, this hand is judged by whether it finds land 2 by Turn 2.")
+                risks.append("Missing the second land by Turn 2 is costly and can make the hand too slow.")
+            else:
+                risks.append("Extremely high risk of mana screw. You must draw lands immediately to play other spells.")
         else:
             recommendation = "MULLIGAN"
             confidence = "High"
@@ -350,7 +491,7 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
             reasons.append(desc_expensive)
             
         if earliest_castable_spell_turn is not None:
-            recommendation = "CLOSE"
+            recommendation = "BORDERLINE"
             confidence = "Medium"
             reasons.append("You have castable spells to interact with the board.")
             risks.append("Risk of mana flood (drawing too many lands and not enough spells).")
@@ -390,12 +531,12 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
         elif earliest_castable_spell_turn is not None and earliest_castable_spell_turn >= 4:
             slow_plays = [s["name"] for s in castable_spells]
             risks.append(f"Slow start risk: first castable play is mana value 4+ ({', '.join(slow_plays)}).")
-            recommendation = "CLOSE"
+            recommendation = "BORDERLINE"
             confidence = "Medium"
         else:  # earliest_castable_spell_turn is None
             risks.append("No currently castable spells in hand.")
             if recommendation != "MULLIGAN":
-                recommendation = "CLOSE"
+                recommendation = "BORDERLINE"
                 confidence = "Medium"
             
         # Expensive spells check
@@ -404,7 +545,7 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
             if desc_expensive:
                 if num_lands == 2:
                     risks.append(desc_expensive)
-                    recommendation = "CLOSE"
+                    recommendation = "BORDERLINE"
                     confidence = "Medium"
                 elif num_lands == 3:
                     risks.append(desc_expensive)
@@ -424,10 +565,26 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
             confidence = "High"
             reasons.append("All spells in hand are castable with current mana colors.")
             
-    # If the hand has a major color issue and most spells are uncastable (but we have at least one play)
+    # Missing color is a spectrum: one working play keeps the hand in the decision space.
     if len(missing_color_spells) > 0 and len(uncastable_spells) > len(castable_spells) and len(castable_spells) > 0 and num_lands in [2, 3, 4]:
-        recommendation = "CLOSE"
+        recommendation = "BORDERLINE"
         confidence = "Medium"
+
+    hand_size = len(hand)
+    coherent_plan = len(castable_spells) > 0 and earliest_castable_spell_turn in [1, 2, 3]
+    clearly_broken = num_lands == 0 or len(castable_spells) == 0 or (len(missing_color_spells) >= max(2, len(castable_spells) + 2))
+    if hand_size == 6 and num_lands == 2 and coherent_plan and not clearly_broken:
+        recommendation = "KEEP"
+        confidence = "Medium"
+        reasons.append("At six cards, a coherent 2-land hand is usually better than gambling on a random five.")
+    elif hand_size == 5 and coherent_plan and not clearly_broken:
+        recommendation = "KEEP"
+        confidence = "Medium"
+        reasons.append("At five cards, almost any coherent plan is worth keeping over a random four.")
+    elif hand_size <= 4 and recommendation != "MULLIGAN":
+        recommendation = "KEEP"
+        confidence = "Low"
+        reasons.append("At four cards or lower, this is emergency territory; keep any hand that can play Magic.")
             
     # Add mana acceleration reason if we have castable mana producers in hand
     castable_mana_producers = [c["name"] for c in castable_spells if c.get("produces_mana")]
@@ -494,13 +651,17 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
         from skills.probability import calculate_hand_percentile
         hand_percentile = calculate_hand_percentile(deck, hand)
 
+    baseline_comparison = build_baseline_comparison(len(hand), hand_score)
+    functionality_summary = describe_functionality(features)
+    hit_miss_summary = describe_hit_miss_case(features, recommendation, confidence, play_draw)
+
     # Calculate coaching summary
     coaching_summary = build_coaching_summary(features, recommendation, hand_score)
 
     # Calculate hand math report if deck is provided
     hand_math_report = None
     if deck:
-        hand_math_report = build_hand_math_report(deck, hand)
+        hand_math_report = build_hand_math_report(deck, hand, recommendation, confidence, play_draw)
 
     return {
         "recommendation": recommendation,
@@ -512,6 +673,9 @@ def evaluate_opening_hand(hand: list, deck: list = None) -> dict:
         "hand_score": hand_score,
         "hand_features": features,
         "hand_percentile": hand_percentile,
+        "baseline_comparison": baseline_comparison,
+        "functionality_summary": functionality_summary,
+        "hit_miss_summary": hit_miss_summary,
         "coaching_summary": coaching_summary,
         "hand_math_report": hand_math_report
     }
@@ -575,7 +739,126 @@ def calculate_color_aware_access_at_turn(spell: dict, target_turn: int, hand_lan
         "combined_draw": round(combined_draw * 100, 1)
     }
 
-def build_hand_math_report(deck: list, hand: list) -> dict:
+def card_has_any_color(card: dict, colors: set) -> bool:
+    return bool(colors and any(color in colors for color in card.get("colors", [])))
+
+def card_is_cheap_castable_spell(card: dict, colors_produced: set, effective_mana_sources: int) -> bool:
+    if card.get("is_land") or card.get("mana_value", 0) > 3:
+        return False
+    has_color = not card.get("colors") or any(color in colors_produced for color in card.get("colors", []))
+    return has_color and card.get("mana_value", 0) <= max(1, effective_mana_sources + 1)
+
+def card_is_meaningful_live_draw(card: dict, features: dict) -> tuple:
+    if card.get("is_land"):
+        missing_colors = set()
+        for spell_name in features.get("missing_color_spells", []):
+            missing_colors.update(get_card_metadata(spell_name).get("colors", []))
+        if card_has_any_color(card, missing_colors):
+            return True, "missing color source"
+        if features["land_count"] < 3 and features.get("future_mana_spell_count", 0) > 0:
+            return True, "needed mana source"
+        return False, ""
+
+    if card.get("mana_value", 0) >= 4 and not (card.get("finds_land") or card.get("draws_cards") or card.get("filters_cards") or card.get("creates_treasure") or card.get("is_removal")):
+        return False, ""
+    if card.get("finds_land") or card.get("creates_treasure"):
+        return True, "mana fixing"
+    if card.get("draws_cards") or card.get("filters_cards"):
+        return True, "card draw/selection"
+    if card.get("is_removal"):
+        return True, "removal"
+    if card_is_cheap_castable_spell(card, features["colors_produced"], features["effective_mana_sources"]):
+        return True, "cheap castable spell"
+    return False, ""
+
+def card_produces_usable_second_mana(card_name: str, spell_colors_needed: set) -> bool:
+    meta = get_card_metadata(card_name)
+    if meta["is_land"]:
+        return not spell_colors_needed or any(color in spell_colors_needed for color in meta.get("colors", []))
+    if not meta.get("produces_mana") or meta.get("mana_value") > 1:
+        return False
+    return not meta.get("colors") or any(color in spell_colors_needed for color in meta.get("colors", []))
+
+def build_critical_hit_report(deck: list, hand: list, features: dict, play_draw: str, remaining_deck_size: int) -> dict | None:
+    if features["land_count"] != 1 or play_draw != "draw":
+        return None
+
+    from collections import Counter
+    from skills.probability import hypergeometric_cumulative
+
+    spell_colors_needed = set()
+    for spell in features.get("castable_spells", []) + features.get("uncastable_spells", []):
+        if spell.get("mana_value", 0) <= 3:
+            spell_colors_needed.update(spell.get("colors", []))
+
+    remaining = Counter(deck)
+    for card_name in hand:
+        remaining[card_name] -= 1
+
+    live_sources = []
+    for card_name, qty in remaining.items():
+        if qty <= 0:
+            continue
+        if card_produces_usable_second_mana(card_name, spell_colors_needed):
+            live_sources.extend([card_name] * qty)
+
+    probability = round(hypergeometric_cumulative(1, 2, len(live_sources), remaining_deck_size) * 100, 1)
+    return {
+        "needed": "land 2",
+        "turn": 2,
+        "on": "draw",
+        "draw_steps": 2,
+        "equivalent_window": "play by Turn 3",
+        "probability": probability,
+        "live_source_count": len(live_sources),
+        "live_sources": sorted(live_sources),
+        "summary": f"needs land 2 by Turn 2 on the draw ({probability}%)",
+    }
+
+def count_live_draws(deck: list, hand: list, features: dict, recommendation: str = "KEEP", confidence: str = "High") -> dict:
+    from collections import Counter
+
+    if is_already_functional_keep(features, recommendation, confidence):
+        return {
+            "required": False,
+            "count": 0,
+            "cards": [],
+            "reasons": {},
+            "hit_rate_by_turn_3": {"play": 0, "draw": 0},
+            "summary": "Not required - this hand is already functional.",
+            "draw_quality": "High; both lands and spells generally improve the hand.",
+        }
+
+    remaining = Counter(deck)
+    for card_name in hand:
+        remaining[card_name] -= 1
+
+    live_draws = []
+    reasons = {}
+    for card_name, qty in remaining.items():
+        if qty <= 0:
+            continue
+        meta = get_card_metadata(card_name).copy()
+        meta["name"] = card_name
+        is_live, reason = card_is_meaningful_live_draw(meta, features)
+        if not is_live:
+            continue
+        live_draws.extend([card_name] * qty)
+        reasons.setdefault(reason, 0)
+        reasons[reason] += qty
+
+    hit_rate = estimate_live_draw_hit_rate(len(live_draws))
+    return {
+        "required": True,
+        "count": len(live_draws),
+        "cards": sorted(live_draws),
+        "reasons": reasons,
+        "hit_rate_by_turn_3": hit_rate,
+        "summary": f"{len(live_draws)} meaningful repair/improvement {pluralize(len(live_draws), 'draw')} by Turn 3",
+        "draw_quality": None,
+    }
+
+def build_hand_math_report(deck: list, hand: list, recommendation: str = "KEEP", confidence: str = "High", play_draw: str = None) -> dict:
     """
     Generates a detailed mathematical report of the hand relative to the deck.
     Calculates hypergeometric probabilities for land drops and castability on curve.
@@ -864,6 +1147,9 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
             "chance_color_and_land_access_by_curve_turn_on_draw": m0["combined_draw"]
         })
             
+    live_draw_report = count_live_draws(deck, hand, features, recommendation, confidence)
+    critical_hit_report = build_critical_hit_report(deck, hand, features, play_draw, remaining_deck_size)
+
     return {
         "hand_lands": hand_lands,
         "deck_lands_remaining": deck_lands_remaining,
@@ -876,7 +1162,9 @@ def build_hand_math_report(deck: list, hand: list) -> dict:
         "layered_chances": layered_chances,
         "color_aware_chances": color_aware_chances,
         "card_access_timelines": card_access_timelines,
-        "modifier_adjusted_chances": modifier_adjusted_chances
+        "modifier_adjusted_chances": modifier_adjusted_chances,
+        "live_draws": live_draw_report,
+        "critical_hit": critical_hit_report
     }
 
 def build_coaching_summary(features: dict, recommendation: str, hand_score: int) -> list:
